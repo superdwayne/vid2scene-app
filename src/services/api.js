@@ -52,9 +52,17 @@ class Vid2SceneAPI {
     
     // Check file size - Vercel serverless functions have payload limits
     const maxProxySize = 4 * 1024 * 1024 // 4MB limit for Vercel serverless functions
-    const useDirectUpload = !import.meta.env.DEV && file.size > maxProxySize
+    const maxDirectSize = 10 * 1024 * 1024 // 10MB limit before using chunked upload
+    const useDirectUpload = !import.meta.env.DEV && file.size > maxProxySize && file.size <= maxDirectSize
+    const useChunkedUpload = !import.meta.env.DEV && file.size > maxDirectSize
     
     if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
+      // For very large files, use chunked upload
+      if (useChunkedUpload) {
+        console.log(`File size (${file.size} bytes) requires chunked upload...`)
+        return await this.uploadFileChunked(uploadUrl, file)
+      }
+      
       // For large files in production, try direct upload first
       if (useDirectUpload) {
         console.log(`File size (${file.size} bytes) exceeds proxy limit, attempting direct upload...`)
@@ -427,6 +435,79 @@ class Vid2SceneAPI {
       console.error(`Failed to create PLY data URL:`, error)
       throw error
     }
+  }
+
+  // Chunked upload for very large files
+  async uploadFileChunked(uploadUrl, file) {
+    console.log(`Starting chunked upload for ${file.name} (${file.size} bytes)`)
+    
+    const chunkSize = 1024 * 1024 // 1MB chunks
+    const totalChunks = Math.ceil(file.size / chunkSize)
+    const blockIds = []
+    
+    // Generate block IDs
+    for (let i = 0; i < totalChunks; i++) {
+      blockIds.push(btoa(`block-${i.toString().padStart(6, '0')}`))
+    }
+    
+    console.log(`Uploading ${totalChunks} chunks of ${chunkSize} bytes each`)
+    
+    // Upload each chunk
+    for (let i = 0; i < totalChunks; i++) {
+      const start = i * chunkSize
+      const end = Math.min(start + chunkSize, file.size)
+      const chunk = file.slice(start, end)
+      
+      console.log(`Uploading chunk ${i + 1}/${totalChunks} (${chunk.size} bytes)`)
+      
+      // Convert chunk to base64 for JSON transport
+      const arrayBuffer = await chunk.arrayBuffer()
+      const uint8Array = new Uint8Array(arrayBuffer)
+      const base64Chunk = btoa(String.fromCharCode(...uint8Array))
+      
+      const response = await fetch('/api/blob-upload-chunked', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          action: 'upload-chunk',
+          uploadUrl,
+          chunk: base64Chunk,
+          chunkIndex: i,
+          totalChunks,
+          blockIds
+        })
+      })
+      
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(`Chunk ${i + 1} upload failed: ${errorData.error}`)
+      }
+      
+      console.log(`Chunk ${i + 1}/${totalChunks} uploaded successfully`)
+    }
+    
+    // Commit all blocks
+    console.log('Committing all chunks to create final blob...')
+    const commitResponse = await fetch('/api/blob-upload-chunked', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        action: 'commit-blocks',
+        uploadUrl,
+        blockIds
+      })
+    })
+    
+    if (!commitResponse.ok) {
+      const errorData = await commitResponse.json()
+      throw new Error(`Block commit failed: ${errorData.error}`)
+    }
+    
+    console.log('Chunked upload completed successfully!')
   }
 }
 
