@@ -93,8 +93,12 @@ class Vid2SceneAPI {
           const url = new URL(uploadUrl)
           proxyPath = `/blob-upload${url.pathname}${url.search}`
         } else {
-          // Production: use Vercel serverless function
-          proxyPath = `/api/blob-upload?url=${encodeURIComponent(uploadUrl)}`
+          // Production: use Edge Runtime for large files, regular serverless for small files
+          if (file.size > maxProxySize) {
+            proxyPath = `/api/blob-upload-edge?url=${encodeURIComponent(uploadUrl)}`
+          } else {
+            proxyPath = `/api/blob-upload?url=${encodeURIComponent(uploadUrl)}`
+          }
         }
         
         console.log(`Using proxy path: ${proxyPath}`)
@@ -117,10 +121,10 @@ class Vid2SceneAPI {
           const errorText = await response.text()
           console.error(`Proxy upload failed: ${errorText}`)
           
-          // If proxy fails due to size limit and we haven't tried direct upload yet
-          if (response.status === 413 && !useDirectUpload) {
-            console.log('Proxy failed due to size limit, retrying with direct upload...')
-            const directResponse = await fetch(uploadUrl, {
+          // If proxy fails due to size limit and we haven't tried edge runtime yet
+          if (response.status === 413 && !useDirectUpload && !import.meta.env.DEV) {
+            console.log('Proxy failed due to size limit, retrying with Edge Runtime...')
+            const edgeResponse = await fetch(`/api/blob-upload-edge?url=${encodeURIComponent(uploadUrl)}`, {
               method: 'PUT',
               headers: {
                 'x-ms-blob-type': 'BlockBlob',
@@ -129,8 +133,8 @@ class Vid2SceneAPI {
               body: file
             })
 
-            if (directResponse.ok) {
-              console.log('File uploaded successfully via direct upload (fallback)')
+            if (edgeResponse.ok) {
+              console.log('File uploaded successfully via Edge Runtime (fallback)')
               return
             }
           }
@@ -140,11 +144,11 @@ class Vid2SceneAPI {
       } catch (proxyError) {
         console.error('Proxy upload failed:', proxyError)
         
-        // If we haven't tried direct upload yet and this is a size-related error
-        if (!useDirectUpload && (proxyError.message.includes('413') || proxyError.message.includes('Too Large'))) {
-          console.log('Attempting direct upload as final fallback...')
+        // If we haven't tried edge runtime yet and this is a size-related error
+        if (!useDirectUpload && (proxyError.message.includes('413') || proxyError.message.includes('Too Large')) && !import.meta.env.DEV) {
+          console.log('Attempting Edge Runtime as final fallback...')
           try {
-            const response = await fetch(uploadUrl, {
+            const response = await fetch(`/api/blob-upload-edge?url=${encodeURIComponent(uploadUrl)}`, {
               method: 'PUT',
               headers: {
                 'x-ms-blob-type': 'BlockBlob',
@@ -154,7 +158,7 @@ class Vid2SceneAPI {
             })
 
             if (response.ok) {
-              console.log('File uploaded successfully via direct upload (final fallback)')
+              console.log('File uploaded successfully via Edge Runtime (final fallback)')
               return
             }
           } catch (finalError) {
