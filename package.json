@@ -1,0 +1,35 @@
+{
+  "name": "vid2scene-app",
+  "version": "1.0.0",
+  "description": "A web application for Vid2Scene Gaussian Splatting API with professional 3D viewer",
+  "main": "index.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "serve": "vite preview"
+  },
+  "dependencies": {
+    "@mkkellogg/gaussian-splats-3d": "^0.4.7",
+    "lucide-react": "^0.263.1",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.2.15",
+    "@types/react-dom": "^18.2.7",
+    "@vitejs/plugin-react": "^4.0.3",
+    "vite": "^4.4.5"
+  },
+  "keywords": [
+    "gaussian-splatting",
+    "3d-viewer", 
+    "vid2scene",
+    "three.js",
+    "react",
+    "webgl"
+  ],
+  "author": "Your Name",
+  "license": "MIT"
+}
