@@ -143,7 +143,7 @@ const UploadSection = ({
       <input
         type="password"
         className="api-key-input"
-        placeholder="Enter your Vid2Scene API key"
+        placeholder={apiKey ? "API key loaded from environment" : "Enter your Vid2Scene API key"}
         value={apiKey}
         onChange={(e) => setApiKey(e.target.value)}
       />
