@@ -460,24 +460,18 @@ class Vid2SceneAPI {
       
       console.log(`Uploading chunk ${i + 1}/${totalChunks} (${chunk.size} bytes)`)
       
-      // Convert chunk to base64 for JSON transport
-      const arrayBuffer = await chunk.arrayBuffer()
-      const uint8Array = new Uint8Array(arrayBuffer)
-      const base64Chunk = btoa(String.fromCharCode(...uint8Array))
-      
+      // Send chunk directly as binary data with metadata in headers
       const response = await fetch('/api/blob-upload-chunked', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/octet-stream',
+          'X-Upload-Action': 'upload-chunk',
+          'X-Upload-Url': encodeURIComponent(uploadUrl),
+          'X-Chunk-Index': i.toString(),
+          'X-Total-Chunks': totalChunks.toString(),
+          'X-Block-Id': blockIds[i]
         },
-        body: JSON.stringify({
-          action: 'upload-chunk',
-          uploadUrl,
-          chunk: base64Chunk,
-          chunkIndex: i,
-          totalChunks,
-          blockIds
-        })
+        body: chunk
       })
       
       if (!response.ok) {

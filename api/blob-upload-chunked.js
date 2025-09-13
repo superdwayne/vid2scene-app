@@ -23,63 +23,72 @@ export default async function handler(req) {
   }
 
   try {
-    const { action, uploadUrl, chunk, chunkIndex, totalChunks, blockIds } = await req.json()
+    const action = req.headers.get('X-Upload-Action')
     
-    console.log(`Chunked upload: ${action}, chunk ${chunkIndex}/${totalChunks}`)
+    // If no action header, try to get from JSON body (for commit-blocks)
+    if (!action) {
+      const body = await req.json()
+      if (body.action === 'commit-blocks') {
+        // Commit all blocks to create the final blob
+        const { uploadUrl, blockIds } = body
+        
+        const blockListXml = `<?xml version="1.0" encoding="utf-8"?>
+<BlockList>
+${blockIds.map(blockId => `  <Latest>${blockId}</Latest>`).join('\n')}
+</BlockList>`
 
+        const commitUrl = `${uploadUrl}&comp=blocklist`
+        
+        const response = await fetch(commitUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/xml',
+            'x-ms-blob-content-type': 'video/quicktime'
+          },
+          body: blockListXml
+        })
+
+        if (!response.ok) {
+          const errorText = await response.text()
+          return new Response(JSON.stringify({ 
+            error: `Block commit failed: ${response.status}`, 
+            details: errorText 
+          }), { 
+            status: response.status, 
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          })
+        }
+
+        return new Response(JSON.stringify({ success: true }), { 
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        })
+      }
+    }
+    
     if (action === 'upload-chunk') {
-      // Upload a single chunk as a block
-      const blockId = blockIds[chunkIndex]
-      const chunkUrl = `${uploadUrl}&comp=block&blockid=${encodeURIComponent(blockId)}`
+      // Get metadata from headers
+      const uploadUrl = decodeURIComponent(req.headers.get('X-Upload-Url'))
+      const chunkIndex = parseInt(req.headers.get('X-Chunk-Index'))
+      const totalChunks = parseInt(req.headers.get('X-Total-Chunks'))
+      const blockId = req.headers.get('X-Block-Id')
       
-      // Convert base64 chunk back to binary
-      const chunkData = Uint8Array.from(atob(chunk), c => c.charCodeAt(0))
+      console.log(`Chunked upload: ${action}, chunk ${chunkIndex + 1}/${totalChunks}`)
+      
+      // Upload the chunk as a block
+      const chunkUrl = `${uploadUrl}&comp=block&blockid=${encodeURIComponent(blockId)}`
       
       const response = await fetch(chunkUrl, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/octet-stream',
         },
-        body: chunkData
+        body: req.body
       })
 
       if (!response.ok) {
         const errorText = await response.text()
         return new Response(JSON.stringify({ 
           error: `Chunk upload failed: ${response.status}`, 
-          details: errorText 
-        }), { 
-          status: response.status, 
-          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-        })
-      }
-
-      return new Response(JSON.stringify({ success: true }), { 
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      })
-
-    } else if (action === 'commit-blocks') {
-      // Commit all blocks to create the final blob
-      const blockListXml = `<?xml version="1.0" encoding="utf-8"?>
-<BlockList>
-${blockIds.map(blockId => `  <Latest>${blockId}</Latest>`).join('\n')}
-</BlockList>`
-
-      const commitUrl = `${uploadUrl}&comp=blocklist`
-      
-      const response = await fetch(commitUrl, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/xml',
-          'x-ms-blob-content-type': 'video/quicktime'
-        },
-        body: blockListXml
-      })
-
-      if (!response.ok) {
-        const errorText = await response.text()
-        return new Response(JSON.stringify({ 
-          error: `Block commit failed: ${response.status}`, 
           details: errorText 
         }), { 
           status: response.status, 
