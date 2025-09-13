@@ -213,6 +213,20 @@ class Vid2SceneAPI {
       console.log('Removed media/ prefix:', cleanBlobName)
     }
     
+    // Try converting file extension to lowercase (Vid2Scene might be case-sensitive)
+    if (cleanBlobName.endsWith('.MOV')) {
+      const lowercaseVersion = cleanBlobName.replace('.MOV', '.mov')
+      console.log(`Trying lowercase extension: ${cleanBlobName} -> ${lowercaseVersion}`)
+      cleanBlobName = lowercaseVersion
+    }
+    
+    // Validate blob_name format
+    const validPattern = /^videos\/[a-f0-9-]+\.(mov|mp4|avi|webm)$/i
+    if (!validPattern.test(cleanBlobName)) {
+      console.warn(`Blob name doesn't match expected pattern: ${cleanBlobName}`)
+      console.warn('Expected pattern: videos/{uuid}.{extension}')
+    }
+    
     const jobData = {
       blob_name: cleanBlobName,
       title: title,
