@@ -1,5 +1,5 @@
-// Use proxy for local development, direct API for production
-const API_BASE = import.meta.env.DEV ? '/api' : 'https://vid2scene.com/api/v1'
+// Use different proxy approaches for development vs production
+const API_BASE = import.meta.env.DEV ? '/api' : '/api/proxy'
 
 class Vid2SceneAPI {
   constructor() {
@@ -10,10 +10,22 @@ class Vid2SceneAPI {
     this.apiKey = key
   }
 
+  // Helper to build the correct API URL for development vs production
+  buildApiUrl(endpoint) {
+    if (import.meta.env.DEV) {
+      // Development: use Vite proxy
+      return `${API_BASE}${endpoint}`
+    } else {
+      // Production: use Vercel serverless function with path parameter
+      const path = endpoint.startsWith('/') ? endpoint.substring(1) : endpoint
+      return `${API_BASE}?path=${encodeURIComponent(path)}`
+    }
+  }
+
   async generateUploadUrl(fileExtension) {
     console.log('Generating upload URL for extension:', fileExtension)
     
-    const response = await fetch(`${API_BASE}/generate-upload-url/`, {
+    const response = await fetch(this.buildApiUrl('/generate-upload-url/'), {
       method: 'POST',
       headers: {
         'Authorization': `Api-Key ${this.apiKey}`,
@@ -135,7 +147,7 @@ class Vid2SceneAPI {
     
     console.log('Job data being sent:', jobData)
     
-    const response = await fetch(`${API_BASE}/submit-job/`, {
+    const response = await fetch(this.buildApiUrl('/submit-job/'), {
       method: 'POST',
       headers: {
         'Authorization': `Api-Key ${this.apiKey}`,
@@ -158,7 +170,7 @@ class Vid2SceneAPI {
   }
 
   async checkJobStatus(jobId) {
-    const response = await fetch(`${API_BASE}/jobs/${jobId}/`, {
+    const response = await fetch(this.buildApiUrl(`/jobs/${jobId}/`), {
       headers: {
         'Authorization': `Api-Key ${this.apiKey}`
       }
@@ -173,7 +185,7 @@ class Vid2SceneAPI {
   }
 
   async getSplatData(jobId, fileType) {
-    const response = await fetch(`${API_BASE}/jobs/${jobId}/download/${fileType}/`, {
+    const response = await fetch(this.buildApiUrl(`/jobs/${jobId}/download/${fileType}/`), {
       headers: {
         'Authorization': `Api-Key ${this.apiKey}`
       }
@@ -191,7 +203,7 @@ class Vid2SceneAPI {
     try {
       console.log(`Starting download: ${fileType} for job ${jobId}`)
       
-      const response = await fetch(`${API_BASE}/jobs/${jobId}/download/${fileType}/`, {
+      const response = await fetch(this.buildApiUrl(`/jobs/${jobId}/download/${fileType}/`), {
         headers: {
           'Authorization': `Api-Key ${this.apiKey}`,
           'Accept': 'application/octet-stream, */*'
@@ -228,7 +240,7 @@ class Vid2SceneAPI {
 
   async getPreviewUrl(jobId) {
     try {
-      const response = await fetch(`${API_BASE}/jobs/${jobId}/preview/`, {
+      const response = await fetch(this.buildApiUrl(`/jobs/${jobId}/preview/`), {
         method: 'HEAD',
         headers: {
           'Authorization': `Api-Key ${this.apiKey}`
@@ -247,7 +259,7 @@ class Vid2SceneAPI {
   }
 
   async getJobs(limit = 20, offset = 0) {
-    const response = await fetch(`${API_BASE}/jobs/?limit=${limit}&offset=${offset}`, {
+    const response = await fetch(this.buildApiUrl(`/jobs/?limit=${limit}&offset=${offset}`), {
       headers: {
         'Authorization': `Api-Key ${this.apiKey}`
       }
@@ -266,7 +278,7 @@ class Vid2SceneAPI {
     try {
       console.log(`Getting PLY blob for job ${jobId} via server proxy`)
       
-      const response = await fetch(`${API_BASE}/jobs/${jobId}/download/ply/`, {
+      const response = await fetch(this.buildApiUrl(`/jobs/${jobId}/download/ply/`), {
         method: 'GET',
         headers: {
           'Authorization': `Api-Key ${this.apiKey}`,
@@ -306,7 +318,7 @@ class Vid2SceneAPI {
       console.log(`Creating PLY URL for job ${jobId}`)
       
       // Use the direct API endpoint with .ply extension for format detection
-      const plyUrl = `${API_BASE}/jobs/${jobId}/download/ply/scene.ply`
+      const plyUrl = this.buildApiUrl(`/jobs/${jobId}/download/ply/scene.ply`)
       
       // Test if the URL is accessible
       const testResponse = await fetch(plyUrl, {
