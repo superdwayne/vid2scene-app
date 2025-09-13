@@ -22,6 +22,15 @@ export default async function handler(req, res) {
     const targetUrl = `https://vid2scene.com/api/v1/${Array.isArray(path) ? path.join('/') : path}`;
     
     console.log(`Proxying ${req.method} request to: ${targetUrl}`);
+    console.log('Request body:', req.body);
+
+    // Prepare the request body
+    let requestBody = undefined;
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.body) {
+      // req.body is already parsed in Vercel, so stringify it for the API
+      requestBody = JSON.stringify(req.body);
+      console.log('Stringified body:', requestBody);
+    }
 
     // Forward the request to Vid2Scene API
     const response = await fetch(targetUrl, {
@@ -30,11 +39,14 @@ export default async function handler(req, res) {
         'Authorization': req.headers.authorization,
         'Content-Type': req.headers['content-type'] || 'application/json',
       },
-      body: req.method !== 'GET' && req.method !== 'HEAD' ? JSON.stringify(req.body) : undefined,
+      body: requestBody,
     });
 
     // Get response data
     const data = await response.text();
+    
+    console.log(`Response status: ${response.status}`);
+    console.log('Response data:', data);
     
     // Forward the response
     res.status(response.status);
