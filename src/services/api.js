@@ -1,4 +1,5 @@
-const API_BASE = '/api'  // Use proxy instead of direct URL
+// Use proxy for local development, direct API for production
+const API_BASE = import.meta.env.DEV ? '/api' : 'https://vid2scene.com/api/v1'
 
 class Vid2SceneAPI {
   constructor() {
@@ -38,8 +39,8 @@ class Vid2SceneAPI {
     console.log(`Uploading file: ${file.name} (${file.size} bytes) to ${uploadUrl}`)
     
     try {
-      // Try to proxy the blob storage upload through our server
-      if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
+      // Try to proxy the blob storage upload through our server (development only)
+      if (import.meta.env.DEV && uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
         // Extract the path from the Azure URL
         const url = new URL(uploadUrl)
         const proxyPath = `/blob-upload${url.pathname}${url.search}`
@@ -70,7 +71,7 @@ class Vid2SceneAPI {
       console.warn('Proxy upload failed, trying direct upload:', proxyError)
     }
 
-    // Fallback to direct upload
+    // Direct upload to Azure (production) or fallback (development)
     console.log('Attempting direct upload to Azure...')
     const response = await fetch(uploadUrl, {
       method: 'PUT',
