@@ -50,8 +50,41 @@ class Vid2SceneAPI {
   async uploadFile(uploadUrl, file) {
     console.log(`Uploading file: ${file.name} (${file.size} bytes) to ${uploadUrl}`)
     
-    // Always use proxy for blob uploads to avoid CORS issues
+    // Check file size - Vercel serverless functions have payload limits
+    const maxProxySize = 4 * 1024 * 1024 // 4MB limit for Vercel serverless functions
+    const useDirectUpload = !import.meta.env.DEV && file.size > maxProxySize
+    
     if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
+      // For large files in production, try direct upload first
+      if (useDirectUpload) {
+        console.log(`File size (${file.size} bytes) exceeds proxy limit, attempting direct upload...`)
+        try {
+          const response = await fetch(uploadUrl, {
+            method: 'PUT',
+            headers: {
+              'x-ms-blob-type': 'BlockBlob',
+              'Content-Type': file.type || 'application/octet-stream'
+            },
+            body: file
+          })
+
+          console.log(`Direct upload response: ${response.status} ${response.statusText}`)
+
+          if (response.ok) {
+            console.log('File uploaded successfully via direct upload')
+            return
+          } else {
+            const errorText = await response.text()
+            console.error(`Direct upload failed: ${errorText}`)
+            throw new Error(`Direct upload failed: ${response.status} ${response.statusText}`)
+          }
+        } catch (directError) {
+          console.error('Direct upload failed, will try proxy as fallback:', directError)
+          // Fall through to proxy attempt
+        }
+      }
+      
+      // Try proxy upload (for small files or as fallback)
       try {
         let proxyPath;
         
@@ -77,17 +110,59 @@ class Vid2SceneAPI {
 
         console.log(`Proxy upload response: ${response.status} ${response.statusText}`)
 
-        if (!response.ok) {
+        if (response.ok) {
+          console.log('File uploaded successfully via proxy')
+          return
+        } else {
           const errorText = await response.text()
           console.error(`Proxy upload failed: ${errorText}`)
-          throw new Error(`Failed to upload file via proxy: ${response.status} ${response.statusText}`)
+          
+          // If proxy fails due to size limit and we haven't tried direct upload yet
+          if (response.status === 413 && !useDirectUpload) {
+            console.log('Proxy failed due to size limit, retrying with direct upload...')
+            const directResponse = await fetch(uploadUrl, {
+              method: 'PUT',
+              headers: {
+                'x-ms-blob-type': 'BlockBlob',
+                'Content-Type': file.type || 'application/octet-stream'
+              },
+              body: file
+            })
+
+            if (directResponse.ok) {
+              console.log('File uploaded successfully via direct upload (fallback)')
+              return
+            }
+          }
+          
+          throw new Error(`Failed to upload file: ${response.status} ${response.statusText}`)
         }
-        
-        console.log('File uploaded successfully via proxy')
-        return
       } catch (proxyError) {
         console.error('Proxy upload failed:', proxyError)
-        throw proxyError // Don't fall back to direct upload in production
+        
+        // If we haven't tried direct upload yet and this is a size-related error
+        if (!useDirectUpload && (proxyError.message.includes('413') || proxyError.message.includes('Too Large'))) {
+          console.log('Attempting direct upload as final fallback...')
+          try {
+            const response = await fetch(uploadUrl, {
+              method: 'PUT',
+              headers: {
+                'x-ms-blob-type': 'BlockBlob',
+                'Content-Type': file.type || 'application/octet-stream'
+              },
+              body: file
+            })
+
+            if (response.ok) {
+              console.log('File uploaded successfully via direct upload (final fallback)')
+              return
+            }
+          } catch (finalError) {
+            console.error('All upload methods failed:', finalError)
+          }
+        }
+        
+        throw proxyError
       }
     }
 
