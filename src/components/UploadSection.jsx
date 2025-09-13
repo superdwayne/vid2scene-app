@@ -90,7 +90,7 @@ const UploadSection = ({
       vid2sceneAPI.setApiKey(apiKey)
 
       // Step 1: Generate upload URL
-      const fileExtension = selectedFile.name.split('.').pop()
+      const fileExtension = selectedFile.name.split('.').pop().toLowerCase()
       console.log(`File extension: ${fileExtension}`)
       addLog(`Generating upload URL for .${fileExtension} file...`)
       

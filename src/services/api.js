@@ -213,12 +213,7 @@ class Vid2SceneAPI {
       console.log('Removed media/ prefix:', cleanBlobName)
     }
     
-    // Try converting file extension to lowercase (Vid2Scene might be case-sensitive)
-    if (cleanBlobName.endsWith('.MOV')) {
-      const lowercaseVersion = cleanBlobName.replace('.MOV', '.mov')
-      console.log(`Trying lowercase extension: ${cleanBlobName} -> ${lowercaseVersion}`)
-      cleanBlobName = lowercaseVersion
-    }
+    // File extension should already be lowercase from upload URL generation
     
     // Validate blob_name format
     const validPattern = /^videos\/[a-f0-9-]+\.(mov|mp4|avi|webm)$/i
