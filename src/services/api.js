@@ -186,8 +186,8 @@ class Vid2SceneAPI {
     console.log('Creating job with blob_name:', blobName)
     console.log('Title:', title)
     
-    // The blob_name should already be in the correct format from the API response
-    // It typically comes as "videos/filename.ext" and needs "media/" prefix
+    // The blob_name should be in format "videos/filename.ext" (WITHOUT media/ prefix)
+    // The API response gives us the correct format, so use it as-is
     let cleanBlobName = blobName
     
     // If blob_name looks like a full URL, extract just the path part
@@ -197,7 +197,7 @@ class Vid2SceneAPI {
         // Remove leading slash and extract path after /media/
         const fullPath = url.pathname.substring(1) // Remove leading slash
         if (fullPath.startsWith('media/')) {
-          cleanBlobName = fullPath.substring(6) // Remove "media/" prefix
+          cleanBlobName = fullPath.substring(6) // Remove "media/" prefix to get "videos/filename.ext"
         } else {
           cleanBlobName = fullPath
         }
@@ -207,10 +207,10 @@ class Vid2SceneAPI {
       }
     }
     
-    // Ensure blob_name starts with media/ if it doesn't already
-    if (!cleanBlobName.startsWith('media/')) {
-      cleanBlobName = `media/${cleanBlobName}`
-      console.log('Added media/ prefix:', cleanBlobName)
+    // Remove media/ prefix if it was accidentally added
+    if (cleanBlobName.startsWith('media/')) {
+      cleanBlobName = cleanBlobName.substring(6) // Remove "media/" prefix
+      console.log('Removed media/ prefix:', cleanBlobName)
     }
     
     const jobData = {
