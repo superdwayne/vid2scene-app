@@ -96,14 +96,21 @@ class Vid2SceneAPI {
     console.log('Creating job with blob_name:', blobName)
     console.log('Title:', title)
     
-    // Validate and clean blob_name format
+    // The blob_name should already be in the correct format from the API response
+    // It typically comes as "videos/filename.ext" and needs "media/" prefix
     let cleanBlobName = blobName
     
     // If blob_name looks like a full URL, extract just the path part
     if (blobName.includes('vid2scenestorage.blob.core.windows.net')) {
       try {
         const url = new URL(blobName)
-        cleanBlobName = url.pathname.substring(1) // Remove leading slash
+        // Remove leading slash and extract path after /media/
+        const fullPath = url.pathname.substring(1) // Remove leading slash
+        if (fullPath.startsWith('media/')) {
+          cleanBlobName = fullPath.substring(6) // Remove "media/" prefix
+        } else {
+          cleanBlobName = fullPath
+        }
         console.log('Extracted blob name from URL:', cleanBlobName)
       } catch (e) {
         console.warn('Could not parse blob URL:', e)
