@@ -10,6 +10,8 @@ class Vid2SceneAPI {
   }
 
   async generateUploadUrl(fileExtension) {
+    console.log('Generating upload URL for extension:', fileExtension)
+    
     const response = await fetch(`${API_BASE}/generate-upload-url/`, {
       method: 'POST',
       headers: {
@@ -19,12 +21,17 @@ class Vid2SceneAPI {
       body: JSON.stringify({ file_extension: fileExtension })
     })
 
+    console.log(`Upload URL response: ${response.status} ${response.statusText}`)
+
     if (!response.ok) {
       const errorText = await response.text()
+      console.error('Upload URL generation failed:', errorText)
       throw new Error(`Failed to generate upload URL: ${response.status} ${response.statusText} - ${errorText}`)
     }
 
-    return response.json()
+    const result = await response.json()
+    console.log('Upload URL data:', result)
+    return result
   }
 
   async uploadFile(uploadUrl, file) {
@@ -86,28 +93,60 @@ class Vid2SceneAPI {
   }
 
   async createJob(blobName, title) {
+    console.log('Creating job with blob_name:', blobName)
+    console.log('Title:', title)
+    
+    // Validate and clean blob_name format
+    let cleanBlobName = blobName
+    
+    // If blob_name looks like a full URL, extract just the path part
+    if (blobName.includes('vid2scenestorage.blob.core.windows.net')) {
+      try {
+        const url = new URL(blobName)
+        cleanBlobName = url.pathname.substring(1) // Remove leading slash
+        console.log('Extracted blob name from URL:', cleanBlobName)
+      } catch (e) {
+        console.warn('Could not parse blob URL:', e)
+      }
+    }
+    
+    // Ensure blob_name starts with media/ if it doesn't already
+    if (!cleanBlobName.startsWith('media/')) {
+      cleanBlobName = `media/${cleanBlobName}`
+      console.log('Added media/ prefix:', cleanBlobName)
+    }
+    
+    const jobData = {
+      blob_name: cleanBlobName,
+      title: title,
+      public: false,
+      reconstruction_method: 'glomap',
+      training_max_num_gaussians: 300000,
+      training_num_steps: 10000
+    }
+    
+    console.log('Job data being sent:', jobData)
+    
     const response = await fetch(`${API_BASE}/submit-job/`, {
       method: 'POST',
       headers: {
         'Authorization': `Api-Key ${this.apiKey}`,
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({
-        blob_name: blobName,
-        title: title,
-        public: false,
-        reconstruction_method: 'glomap',
-        training_max_num_gaussians: 300000,
-        training_num_steps: 10000
-      })
+      body: JSON.stringify(jobData)
     })
+
+    console.log(`Job creation response: ${response.status} ${response.statusText}`)
 
     if (!response.ok) {
       const errorText = await response.text()
+      console.error('Job creation failed:', errorText)
       throw new Error(`Failed to create job: ${response.status} ${response.statusText} - ${errorText}`)
     }
 
-    return response.json()
+    const result = await response.json()
+    console.log('Job created successfully:', result)
+    return result
   }
 
   async checkJobStatus(jobId) {
