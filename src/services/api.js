@@ -50,12 +50,19 @@ class Vid2SceneAPI {
   async uploadFile(uploadUrl, file) {
     console.log(`Uploading file: ${file.name} (${file.size} bytes) to ${uploadUrl}`)
     
-    try {
-      // Try to proxy the blob storage upload through our server (development only)
-      if (import.meta.env.DEV && uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
-        // Extract the path from the Azure URL
-        const url = new URL(uploadUrl)
-        const proxyPath = `/blob-upload${url.pathname}${url.search}`
+    // Always use proxy for blob uploads to avoid CORS issues
+    if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
+      try {
+        let proxyPath;
+        
+        if (import.meta.env.DEV) {
+          // Development: use Vite proxy
+          const url = new URL(uploadUrl)
+          proxyPath = `/blob-upload${url.pathname}${url.search}`
+        } else {
+          // Production: use Vercel serverless function
+          proxyPath = `/api/blob-upload?url=${encodeURIComponent(uploadUrl)}`
+        }
         
         console.log(`Using proxy path: ${proxyPath}`)
         
@@ -78,31 +85,14 @@ class Vid2SceneAPI {
         
         console.log('File uploaded successfully via proxy')
         return
+      } catch (proxyError) {
+        console.error('Proxy upload failed:', proxyError)
+        throw proxyError // Don't fall back to direct upload in production
       }
-    } catch (proxyError) {
-      console.warn('Proxy upload failed, trying direct upload:', proxyError)
     }
 
-    // Direct upload to Azure (production) or fallback (development)
-    console.log('Attempting direct upload to Azure...')
-    const response = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: {
-        'x-ms-blob-type': 'BlockBlob',
-        'Content-Type': file.type || 'application/octet-stream'
-      },
-      body: file
-    })
-
-    console.log(`Direct upload response: ${response.status} ${response.statusText}`)
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error(`Direct upload failed: ${errorText}`)
-      throw new Error(`Failed to upload file: ${response.status} ${response.statusText}`)
-    }
-    
-    console.log('File uploaded successfully via direct upload')
+    // This should not happen in normal operation
+    throw new Error('Unsupported upload URL format')
   }
 
   async createJob(blobName, title) {
