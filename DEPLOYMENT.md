@@ -53,7 +53,22 @@ The deployment includes these Vercel serverless functions:
 
 ### Environment Variables
 
-No environment variables needed! Users enter their Vid2Scene API key directly in the UI.
+#### Option 1: Pre-configure API Key (Recommended for personal use)
+Set up your Vid2Scene API key as an environment variable so it's automatically loaded:
+
+1. **In Vercel Dashboard:**
+   - Go to your project settings → Environment Variables
+   - Add: `VITE_VID2SCENE_API_KEY` = `yXL3FOrB.nyL7tGA37VD580stcJs6P8AWcFLc7v1C`
+   - Deploy again for changes to take effect
+
+2. **For Local Development:**
+   ```bash
+   # Create .env.local file
+   echo "VITE_VID2SCENE_API_KEY=yXL3FOrB.nyL7tGA37VD580stcJs6P8AWcFLc7v1C" > .env.local
+   ```
+
+#### Option 2: Manual Entry
+Users can still enter their API key directly in the UI if no environment variable is set.
 
 ### Troubleshooting
 

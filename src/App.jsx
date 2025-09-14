@@ -5,10 +5,18 @@ import ProgressSection from './components/ProgressSection'
 import SplatBrowser from './components/SplatBrowser'
 import LogSection from './components/LogSection'
 import SplatViewer from './components/SplatViewer'
+import { vid2sceneAPI } from './services/api'
 import './styles/App.css'
 
 function App() {
-  const [apiKey, setApiKey] = useState('')
+  // Initialize API key from environment or empty string
+  const [apiKey, setApiKey] = useState(() => {
+    const envApiKey = vid2sceneAPI.getApiKey()
+    if (envApiKey) {
+      console.log('Using API key from environment variables')
+    }
+    return envApiKey
+  })
   const [selectedFile, setSelectedFile] = useState(null)
   const [isUploading, setIsUploading] = useState(false)
   const [currentJob, setCurrentJob] = useState(null)

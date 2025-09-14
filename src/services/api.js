@@ -5,11 +5,22 @@ const API_BASE = typeof window !== 'undefined' && window.location.hostname.inclu
 
 class Vid2SceneAPI {
   constructor() {
-    this.apiKey = ''
+    // Try to get API key from environment variables first, fallback to empty string
+    this.apiKey = import.meta.env.VITE_VID2SCENE_API_KEY || ''
+    
+    // If we have an API key from environment, log it (partially masked for security)
+    if (this.apiKey) {
+      console.log(`API key loaded from environment: ${this.apiKey.substring(0, 8)}...`)
+    }
   }
 
   setApiKey(key) {
     this.apiKey = key
+    console.log(`API key set manually: ${key.substring(0, 8)}...`)
+  }
+
+  getApiKey() {
+    return this.apiKey
   }
 
   async generateUploadUrl(fileExtension) {
