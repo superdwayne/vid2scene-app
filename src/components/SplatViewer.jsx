@@ -119,13 +119,6 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
                 const plyUrl = await vid2sceneAPI.createPlyUrl(jobId)
                 console.log(`Using PLY URL: ${plyUrl}`)
                 
-                // Test the URL first to see what we get
-                const testResponse = await fetch(plyUrl, {
-                  method: 'HEAD',
-                  headers: { 'Authorization': `Api-Key ${apiKey}` }
-                })
-                console.log(`PLY URL test: ${testResponse.status} ${testResponse.statusText}`)
-                
                 await viewer.addSplatScene(plyUrl, {
                   showLoadingUI: false,
                   progressiveLoad: false,

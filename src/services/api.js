@@ -406,20 +406,9 @@ class Vid2SceneAPI {
       // Use the direct API endpoint with .ply extension for format detection
       const plyUrl = this.buildApiUrl(`/jobs/${jobId}/download/ply/scene.ply`)
       
-      // Test if the URL is accessible
-      const testResponse = await fetch(plyUrl, {
-        method: 'HEAD',
-        headers: {
-          'Authorization': `Api-Key ${this.apiKey}`
-        }
-      })
-      
-      if (testResponse.ok) {
-        console.log(`PLY URL is accessible: ${plyUrl}`)
-        return plyUrl
-      } else {
-        throw new Error(`PLY URL not accessible: ${testResponse.status}`)
-      }
+      // Skip HEAD request validation - just return the URL
+      console.log(`Created PLY URL: ${plyUrl}`)
+      return plyUrl
     } catch (error) {
       console.error(`Failed to create PLY URL:`, error)
       throw error
