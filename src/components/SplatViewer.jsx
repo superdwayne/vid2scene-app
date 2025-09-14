@@ -18,17 +18,22 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
   useEffect(() => {
     if (!containerRef.current || !apiKey || !jobId) return
 
-    // Cleanup any existing viewer first
+    // Cleanup any existing viewer first to prevent ghosting
     if (viewerRef.current) {
       try {
-        viewerRef.current.dispose()
+        if (viewerRef.current.stop) {
+          viewerRef.current.stop()
+        }
+        if (viewerRef.current.dispose) {
+          viewerRef.current.dispose()
+        }
         viewerRef.current = null
       } catch (e) {
         console.warn('Error disposing existing viewer:', e)
       }
     }
 
-    // Clear the container
+    // Clear the container to prevent visual artifacts
     if (containerRef.current) {
       containerRef.current.innerHTML = ''
     }
@@ -69,18 +74,17 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
           sphericalHarmonicsChunk: 0,
           progressiveLoad: false,
           
-          // Quality settings to reduce artifacts and prevent double rendering
+          // Quality settings to reduce artifacts and prevent ghosting
           enableOptionalEffects: false,
           enableSIMDInSort: true,
           dynamicScene: false,
           renderMode: 0, // Standard render mode
           
           // Prevent ghosting/burning effects
-          clearColor: [0, 0, 0, 1], // Black background
           preserveDrawingBuffer: false, // Don't preserve buffer to prevent ghosting
           premultipliedAlpha: false,
           depth: true,
-          stencil: false,
+          stencil: false
           
           // Remove ALL progress callbacks
           onLoadProgress: () => {},
@@ -94,7 +98,7 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
 
         // setLoadingStatus('Loading your Gaussian splat...')
 
-        // Clear any existing scenes to prevent double loading
+        // Clear any existing scenes to prevent double loading/ghosting
         try {
           if (viewer.clearSplatScenes) {
             viewer.clearSplatScenes()
@@ -119,11 +123,23 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
                 const plyUrl = await vid2sceneAPI.createPlyUrl(jobId)
                 console.log(`Using PLY URL: ${plyUrl}`)
                 
-                await viewer.addSplatScene(plyUrl, {
-                  showLoadingUI: false,
-                  progressiveLoad: false,
-                  splatAlphaRemovalThreshold: 1
+                // Test the URL first to see what we get
+                const testResponse = await fetch(plyUrl, {
+                  method: 'HEAD',
+                  headers: { 'Authorization': `Api-Key ${apiKey}` }
                 })
+                console.log(`PLY URL test: ${testResponse.status} ${testResponse.statusText}`)
+                
+                 // Clear any existing scenes before adding new one
+                 if (viewer.clearSplatScenes) {
+                   viewer.clearSplatScenes()
+                 }
+                 
+                 await viewer.addSplatScene(plyUrl, {
+                   showLoadingUI: false,
+                   progressiveLoad: false,
+                   splatAlphaRemovalThreshold: 1
+                 })
 
                 console.log('Successfully loaded PLY from direct URL!')
                 setLoadingStatus('Your Vid2Scene Gaussian splat loaded successfully!')
@@ -181,6 +197,12 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
                 // Approach 1: Try with ArrayBuffer and explicit format
                 try {
                   console.log('Trying PLY with ArrayBuffer and explicit format...')
+                  
+                  // Clear any existing scenes first
+                  if (viewer.clearSplatScenes) {
+                    viewer.clearSplatScenes()
+                  }
+                  
                   await viewer.addSplatScenes([{
                     data: arrayBuffer,
                     format: 'ply', // Explicitly specify format
@@ -510,7 +532,7 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
       // Comprehensive cleanup to prevent ghosting
       if (viewerRef.current) {
         try {
-          // Stop rendering
+          // Stop rendering first
           if (viewerRef.current.stop) {
             viewerRef.current.stop()
           }
@@ -531,7 +553,7 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
         }
       }
       
-      // Clear the container completely
+      // Clear the container completely to remove any residual rendering
       if (containerRef.current) {
         containerRef.current.innerHTML = ''
       }

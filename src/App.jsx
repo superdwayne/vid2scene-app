@@ -8,7 +8,7 @@ import SplatViewer from './components/SplatViewer'
 import './styles/App.css'
 
 function App() {
-  const [apiKey, setApiKey] = useState(import.meta.env.VITE_VID2SCENE_API_KEY || '')
+  const [apiKey, setApiKey] = useState('')
   const [selectedFile, setSelectedFile] = useState(null)
   const [isUploading, setIsUploading] = useState(false)
   const [currentJob, setCurrentJob] = useState(null)

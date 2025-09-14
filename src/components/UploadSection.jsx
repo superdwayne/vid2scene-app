@@ -90,7 +90,7 @@ const UploadSection = ({
       vid2sceneAPI.setApiKey(apiKey)
 
       // Step 1: Generate upload URL
-      const fileExtension = selectedFile.name.split('.').pop().toLowerCase()
+      const fileExtension = selectedFile.name.split('.').pop()
       console.log(`File extension: ${fileExtension}`)
       addLog(`Generating upload URL for .${fileExtension} file...`)
       
@@ -143,7 +143,7 @@ const UploadSection = ({
       <input
         type="password"
         className="api-key-input"
-        placeholder={apiKey ? "API key loaded from environment" : "Enter your Vid2Scene API key"}
+        placeholder="Enter your Vid2Scene API key"
         value={apiKey}
         onChange={(e) => setApiKey(e.target.value)}
       />
