@@ -40,6 +40,7 @@ export default async function handler(req, res) {
         'Content-Type': req.headers['content-type'] || 'application/json',
       },
       body: requestBody,
+      redirect: 'follow', // Follow redirects to get the actual file from cloud storage
     });
 
     console.log(`Response status: ${response.status}`);
