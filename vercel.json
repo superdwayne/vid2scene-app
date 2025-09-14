@@ -4,6 +4,14 @@
   "outputDirectory": "dist",
   "installCommand": "npm install",
   "devCommand": "npm run dev",
+  "functions": {
+    "api/proxy.js": {
+      "maxDuration": 30
+    },
+    "api/blob-upload.js": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
     {
       "source": "/api/jobs/(.*)",
@@ -16,6 +24,10 @@
     {
       "source": "/api/submit-job/(.*)",
       "destination": "/api/proxy?path=/api/v1/submit-job/$1"
+    },
+    {
+      "source": "/api/download/(.*)",
+      "destination": "/api/proxy?path=/api/v1/download/$1"
     },
     {
       "source": "/blob-upload/(.*)",
@@ -37,6 +49,19 @@
         {
           "key": "Access-Control-Allow-Headers",
           "value": "*"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "Cross-Origin-Opener-Policy",
+          "value": "same-origin"
+        },
+        {
+          "key": "Cross-Origin-Embedder-Policy",
+          "value": "require-corp"
         }
       ]
     }

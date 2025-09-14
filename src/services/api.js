@@ -24,6 +24,8 @@ class Vid2SceneAPI {
   }
 
   async generateUploadUrl(fileExtension) {
+    console.log(`Generating upload URL for extension: ${fileExtension}`)
+    
     const response = await fetch(`${API_BASE}/generate-upload-url/`, {
       method: 'POST',
       headers: {
@@ -33,12 +35,17 @@ class Vid2SceneAPI {
       body: JSON.stringify({ file_extension: fileExtension })
     })
 
+    console.log(`Generate upload URL response: ${response.status} ${response.statusText}`)
+
     if (!response.ok) {
       const errorText = await response.text()
+      console.error(`Generate upload URL failed: ${errorText}`)
       throw new Error(`Failed to generate upload URL: ${response.status} ${response.statusText} - ${errorText}`)
     }
 
-    return response.json()
+    const data = await response.json()
+    console.log('Upload URL data:', data)
+    return data
   }
 
   async uploadFile(uploadUrl, file) {
