@@ -1,7 +1,7 @@
 export default async function handler(req, res) {
   // Enable CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, HEAD, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', '*');
 
   // Handle preflight requests
@@ -42,22 +42,32 @@ export default async function handler(req, res) {
       body: requestBody,
     });
 
-    // Get response data
-    const data = await response.text();
-    
     console.log(`Response status: ${response.status}`);
-    console.log('Response data:', data);
     
     // Forward the response
     res.status(response.status);
     
-    // Set content type if available
-    const contentType = response.headers.get('content-type');
-    if (contentType) {
-      res.setHeader('Content-Type', contentType);
+    // Forward relevant headers
+    const headersToForward = ['content-type', 'content-length', 'etag', 'last-modified'];
+    headersToForward.forEach(header => {
+      const value = response.headers.get(header);
+      if (value) {
+        res.setHeader(header, value);
+      }
+    });
+
+    // Handle HEAD requests (no body)
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
     }
 
+    // Get response data for non-HEAD requests
+    const data = await response.text();
+    console.log('Response data length:', data.length);
+
     // Send response
+    const contentType = response.headers.get('content-type');
     if (contentType && contentType.includes('application/json')) {
       res.json(JSON.parse(data));
     } else {
