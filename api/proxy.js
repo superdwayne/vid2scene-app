@@ -10,12 +10,11 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { path } = req.query;
+    const { path, ...otherParams } = req.query;
     const { method, headers, body } = req;
 
     // Build the target URL correctly
-    const queryParams = new URLSearchParams(req.query);
-    queryParams.delete('path'); // Remove the path param from query string
+    const queryParams = new URLSearchParams(otherParams);
     const queryString = queryParams.toString();
     const targetUrl = `https://vid2scene.com${path}${queryString ? '?' + queryString : ''}`;
     

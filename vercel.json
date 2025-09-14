@@ -18,12 +18,24 @@
       "destination": "/api/proxy?path=/api/v1/jobs/$1"
     },
     {
+      "source": "/api/jobs",
+      "destination": "/api/proxy?path=/api/v1/jobs/"
+    },
+    {
       "source": "/api/generate-upload-url/(.*)",
       "destination": "/api/proxy?path=/api/v1/generate-upload-url/$1"
     },
     {
+      "source": "/api/generate-upload-url",
+      "destination": "/api/proxy?path=/api/v1/generate-upload-url/"
+    },
+    {
       "source": "/api/submit-job/(.*)",
       "destination": "/api/proxy?path=/api/v1/submit-job/$1"
+    },
+    {
+      "source": "/api/submit-job",
+      "destination": "/api/proxy?path=/api/v1/submit-job/"
     },
     {
       "source": "/api/download/(.*)",
