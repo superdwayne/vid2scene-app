@@ -13,8 +13,11 @@ export default async function handler(req, res) {
     const { path } = req.query;
     const { method, headers, body } = req;
 
-    // Build the target URL
-    const targetUrl = `https://vid2scene.com${path}${req.url.includes('?') ? '&' : '?'}${new URLSearchParams(req.query).toString()}`;
+    // Build the target URL correctly
+    const queryParams = new URLSearchParams(req.query);
+    queryParams.delete('path'); // Remove the path param from query string
+    const queryString = queryParams.toString();
+    const targetUrl = `https://vid2scene.com${path}${queryString ? '?' + queryString : ''}`;
     
     console.log(`Proxying ${method} request to: ${targetUrl}`);
 

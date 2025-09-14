@@ -4,9 +4,6 @@
   "outputDirectory": "dist",
   "installCommand": "npm install",
   "devCommand": "npm run dev",
-  "env": {
-    "VITE_VID2SCENE_API_KEY": "@vid2scene_api_key"
-  },
   "rewrites": [
     {
       "source": "/api/jobs/(.*)",

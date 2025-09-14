@@ -104,6 +104,10 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
             viewer.clearSplatScenes()
             console.log('Cleared existing splat scenes')
           }
+          // Force a render to clear the frame buffer
+          if (viewer.renderer && viewer.renderer.clear) {
+            viewer.renderer.clear(true, true, true) // Clear color, depth, and stencil
+          }
         } catch (clearError) {
           console.warn('Could not clear existing scenes:', clearError)
         }
@@ -133,6 +137,10 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
                  // Clear any existing scenes before adding new one
                  if (viewer.clearSplatScenes) {
                    viewer.clearSplatScenes()
+                 }
+                 // Force renderer clear to prevent ghosting
+                 if (viewer.renderer && viewer.renderer.clear) {
+                   viewer.renderer.clear(true, true, true)
                  }
                  
                  await viewer.addSplatScene(plyUrl, {
@@ -201,6 +209,10 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
                   // Clear any existing scenes first
                   if (viewer.clearSplatScenes) {
                     viewer.clearSplatScenes()
+                  }
+                  // Force renderer clear to prevent ghosting
+                  if (viewer.renderer && viewer.renderer.clear) {
+                    viewer.renderer.clear(true, true, true)
                   }
                   
                   await viewer.addSplatScenes([{
