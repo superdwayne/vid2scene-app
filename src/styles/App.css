@@ -386,9 +386,15 @@
   height: 100%;
   position: relative;
   overflow: hidden;
+  background-color: #000000 !important; /* Ensure black background */
+  /* Force hardware acceleration and prevent visual artifacts */
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: transform;
 }
 
-/* GaussianSplats3D specific styles */
+/* GaussianSplats3D specific styles - Enhanced to prevent afterburner effect */
 .splat-canvas-container canvas {
   width: 100% !important;
   height: 100% !important;
@@ -396,6 +402,12 @@
   position: absolute !important;
   top: 0 !important;
   left: 0 !important;
+  background-color: #000000 !important; /* Force black background */
+  image-rendering: optimizeSpeed !important;
+  image-rendering: -moz-crisp-edges !important;
+  image-rendering: -webkit-optimize-contrast !important;
+  image-rendering: crisp-edges !important;
+  image-rendering: pixelated !important;
 }
 
 /* Hide any GaussianSplats3D default UI elements */

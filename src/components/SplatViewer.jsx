@@ -33,10 +33,14 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
       }
     }
 
-    // Clear the container to prevent visual artifacts
-    if (containerRef.current) {
-      containerRef.current.innerHTML = ''
-    }
+        // Clear the container to prevent visual artifacts
+        if (containerRef.current) {
+          containerRef.current.innerHTML = ''
+          // Force a repaint to clear any lingering frame buffer artifacts
+          containerRef.current.style.transform = 'translateZ(0)'
+          containerRef.current.offsetHeight // Force reflow
+          containerRef.current.style.transform = ''
+        }
 
     const initViewer = async () => {
       try {
@@ -80,11 +84,25 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
           dynamicScene: false,
           renderMode: 0, // Standard render mode
           
-          // Prevent ghosting/burning effects
+          // Prevent ghosting/burning effects - Enhanced settings
           preserveDrawingBuffer: false, // Don't preserve buffer to prevent ghosting
           premultipliedAlpha: false,
           depth: true,
           stencil: false,
+          clearColor: [0.0, 0.0, 0.0, 1.0], // Explicit black clear color
+          clearDepth: 1.0,
+          clearStencil: 0,
+          
+          // Additional WebGL context attributes to prevent artifacts
+          contextAttributes: {
+            preserveDrawingBuffer: false,
+            premultipliedAlpha: false,
+            alpha: true,
+            depth: true,
+            stencil: false,
+            antialias: true,
+            powerPreference: 'high-performance'
+          },
           
           // Remove ALL progress callbacks
           onLoadProgress: () => {},
@@ -98,15 +116,33 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
 
         // setLoadingStatus('Loading your Gaussian splat...')
 
-        // Clear any existing scenes to prevent double loading/ghosting
+        // Clear any existing scenes to prevent double loading/ghosting - Enhanced clearing
         try {
           if (viewer.clearSplatScenes) {
             viewer.clearSplatScenes()
             console.log('Cleared existing splat scenes')
           }
-          // Force a render to clear the frame buffer
-          if (viewer.renderer && viewer.renderer.clear) {
-            viewer.renderer.clear(true, true, true) // Clear color, depth, and stencil
+          
+          // Comprehensive frame buffer clearing to prevent afterburner effects
+          if (viewer.renderer) {
+            const gl = viewer.renderer.getContext()
+            if (gl) {
+              // Multiple clear passes to ensure no residual data
+              gl.clearColor(0.0, 0.0, 0.0, 1.0)
+              gl.clearDepth(1.0)
+              gl.clearStencil(0)
+              gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
+              
+              // Force a second clear to eliminate any lingering artifacts
+              gl.flush()
+              gl.finish()
+              gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
+            }
+            
+            // Use Three.js renderer clear if available
+            if (viewer.renderer.clear) {
+              viewer.renderer.clear(true, true, true) // Clear color, depth, and stencil
+            }
           }
         } catch (clearError) {
           console.warn('Could not clear existing scenes:', clearError)
@@ -134,13 +170,21 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
                 })
                 console.log(`PLY URL test: ${testResponse.status} ${testResponse.statusText}`)
                 
-                 // Clear any existing scenes before adding new one
+                 // Clear any existing scenes before adding new one - Enhanced clearing
                  if (viewer.clearSplatScenes) {
                    viewer.clearSplatScenes()
                  }
-                 // Force renderer clear to prevent ghosting
-                 if (viewer.renderer && viewer.renderer.clear) {
-                   viewer.renderer.clear(true, true, true)
+                 // Enhanced frame buffer clearing to prevent afterburner effects
+                 if (viewer.renderer) {
+                   const gl = viewer.renderer.getContext()
+                   if (gl) {
+                     gl.clearColor(0.0, 0.0, 0.0, 1.0)
+                     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
+                     gl.flush()
+                   }
+                   if (viewer.renderer.clear) {
+                     viewer.renderer.clear(true, true, true)
+                   }
                  }
                  
                  await viewer.addSplatScene(plyUrl, {
@@ -206,14 +250,22 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
                 try {
                   console.log('Trying PLY with ArrayBuffer and explicit format...')
                   
-                  // Clear any existing scenes first
-                  if (viewer.clearSplatScenes) {
-                    viewer.clearSplatScenes()
-                  }
-                  // Force renderer clear to prevent ghosting
-                  if (viewer.renderer && viewer.renderer.clear) {
-                    viewer.renderer.clear(true, true, true)
-                  }
+                    // Clear any existing scenes first - Enhanced clearing
+                    if (viewer.clearSplatScenes) {
+                      viewer.clearSplatScenes()
+                    }
+                    // Enhanced frame buffer clearing to prevent afterburner effects
+                    if (viewer.renderer) {
+                      const gl = viewer.renderer.getContext()
+                      if (gl) {
+                        gl.clearColor(0.0, 0.0, 0.0, 1.0)
+                        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
+                        gl.flush()
+                      }
+                      if (viewer.renderer.clear) {
+                        viewer.renderer.clear(true, true, true)
+                      }
+                    }
                   
                   await viewer.addSplatScenes([{
                     data: arrayBuffer,
@@ -565,9 +617,25 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
         }
       }
       
-      // Clear the container completely to remove any residual rendering
+      // Clear the container completely to remove any residual rendering and afterburner effects
       if (containerRef.current) {
+        // Force WebGL context cleanup before clearing DOM
+        const canvases = containerRef.current.querySelectorAll('canvas')
+        canvases.forEach(canvas => {
+          const gl = canvas.getContext('webgl') || canvas.getContext('webgl2')
+          if (gl) {
+            gl.clearColor(0.0, 0.0, 0.0, 1.0)
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT)
+            gl.flush()
+            gl.finish()
+          }
+        })
+        
         containerRef.current.innerHTML = ''
+        // Force repaint to eliminate any lingering visual artifacts
+        containerRef.current.style.transform = 'translateZ(0)'
+        containerRef.current.offsetHeight // Force reflow
+        containerRef.current.style.transform = ''
       }
     }
   }, [apiKey, jobId])
