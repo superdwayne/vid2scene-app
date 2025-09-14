@@ -404,6 +404,7 @@ class Vid2SceneAPI {
       console.log(`Creating PLY URL for job ${jobId}`)
       
       // Use the direct API endpoint with .ply extension for format detection
+      // Try the download endpoint that matches the status URL pattern
       const plyUrl = this.buildApiUrl(`/jobs/${jobId}/download/ply/scene.ply`)
       
       // Skip HEAD request validation - just return the URL
