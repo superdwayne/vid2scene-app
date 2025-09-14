@@ -1,4 +1,7 @@
-const API_BASE = '/api'  // Use proxy instead of direct URL
+// Use different API base depending on environment
+const API_BASE = typeof window !== 'undefined' && window.location.hostname.includes('vercel.app') 
+  ? '' // Use relative URLs for Vercel deployment
+  : '/api' // Use proxy for local development
 
 class Vid2SceneAPI {
   constructor() {

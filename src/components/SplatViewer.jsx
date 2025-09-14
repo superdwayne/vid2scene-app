@@ -84,7 +84,7 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
           preserveDrawingBuffer: false, // Don't preserve buffer to prevent ghosting
           premultipliedAlpha: false,
           depth: true,
-          stencil: false
+          stencil: false,
           
           // Remove ALL progress callbacks
           onLoadProgress: () => {},
