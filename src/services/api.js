@@ -179,7 +179,7 @@ class Vid2SceneAPI {
       // Finalize the upload by telling the server to reassemble chunks
       console.log('Finalizing chunked upload...')
       const url = new URL(uploadUrl)
-      const finalizePath = `/blob-upload${url.pathname}${url.search}&finalize=true&uploadId=${uploadId}&totalChunks=${totalChunks}`
+      const finalizePath = `/blob-upload${url.pathname}${url.search}`
       
       const finalizeResponse = await fetch(finalizePath, {
         method: 'POST',
@@ -187,7 +187,8 @@ class Vid2SceneAPI {
           'Content-Type': 'application/json',
           'X-Upload-Id': uploadId,
           'X-Total-Chunks': totalChunks.toString(),
-          'X-Original-Content-Type': file.type || 'application/octet-stream'
+          'X-Original-Content-Type': file.type || 'application/octet-stream',
+          'X-Finalize': 'true'
         },
         body: JSON.stringify({
           uploadId,

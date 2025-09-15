@@ -13,13 +13,15 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const { path, chunkIndex, totalChunks, uploadId, finalize } = req.query;
+    const { path, chunkIndex, totalChunks, uploadId } = req.query;
     const { method, headers } = req;
 
-    // Handle chunk finalization
-    if (finalize === 'true' && method === 'POST') {
-      console.log(`Finalizing chunked upload: ${uploadId}`);
-      return await finalizeChunkedUpload(req, res, path, uploadId, parseInt(totalChunks));
+    // Handle chunk finalization (detected by header)
+    if (headers['x-finalize'] === 'true' && method === 'POST') {
+      const finalizeUploadId = headers['x-upload-id'];
+      const finalizeTotalChunks = parseInt(headers['x-total-chunks']);
+      console.log(`Finalizing chunked upload: ${finalizeUploadId}`);
+      return await finalizeChunkedUpload(req, res, path, finalizeUploadId, finalizeTotalChunks);
     }
 
     // Handle chunked upload
