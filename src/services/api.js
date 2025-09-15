@@ -50,167 +50,81 @@ class Vid2SceneAPI {
     console.log(`Uploading file: ${file.name} (${file.size} bytes) to ${uploadUrl}`)
     
     const fileSizeMB = file.size / 1024 / 1024
-    const CHUNK_SIZE = 3 * 1024 * 1024 // 3MB chunks to stay under Vercel's 4.5MB limit
-    
     console.log(`File size: ${fileSizeMB.toFixed(2)}MB`)
     
-    // For all Azure Blob Storage uploads, use chunked approach through proxy to handle CORS
-    if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
+    // Try direct upload first (as per Vid2Scene API design)
+    try {
+      console.log('Attempting direct upload to Azure...')
+      if (onProgress) onProgress(10)
       
-      // If file is small enough, upload in one piece through proxy
-      if (file.size <= CHUNK_SIZE) {
-        console.log(`Small file (${fileSizeMB.toFixed(2)}MB) - single upload via proxy`)
-        return this.uploadSingleFile(uploadUrl, file, onProgress)
+      const response = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'x-ms-blob-type': 'BlockBlob',
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+        body: file
+      })
+
+      console.log(`Direct upload response: ${response.status} ${response.statusText}`)
+
+      if (response.ok) {
+        console.log('Direct upload successful!')
+        if (onProgress) onProgress(100)
+        return
+      } else {
+        const errorText = await response.text()
+        console.error(`Direct upload failed: ${errorText}`)
+        throw new Error(`Direct upload failed: ${response.status} ${response.statusText}`)
       }
       
-      // For larger files, use chunked upload through proxy
-      console.log(`Large file (${fileSizeMB.toFixed(2)}MB) - using chunked upload via proxy`)
-      return this.uploadFileInChunks(uploadUrl, file, CHUNK_SIZE, onProgress)
+    } catch (directError) {
+      console.error('Direct upload failed:', directError)
+      
+      // If direct upload fails and file is small enough, try proxy
+      if (file.size <= 3 * 1024 * 1024) { // 3MB limit for proxy
+        console.log('Direct upload failed, trying proxy for small file...')
+        return this.uploadViaProxy(uploadUrl, file, onProgress)
+      }
+      
+      // For large files, provide clear guidance
+      throw new Error(`Upload failed: ${directError.message}. Large files (${fileSizeMB.toFixed(2)}MB) must use direct upload to Azure. This may be blocked by CORS in development - try using the production environment or a CORS-disabled browser.`)
     }
-
-    // For non-Azure URLs, attempt direct upload
-    console.log('Non-Azure URL - attempting direct upload')
-    return this.uploadSingleFile(uploadUrl, file, onProgress, true)
   }
 
-  async uploadSingleFile(uploadUrl, file, onProgress, isDirect = false) {
+  async uploadViaProxy(uploadUrl, file, onProgress) {
     try {
-      let targetUrl, requestOptions
+      console.log('Uploading via proxy...')
       
-      if (isDirect) {
-        targetUrl = uploadUrl
-        requestOptions = {
-          method: 'PUT',
-          headers: {
-            'x-ms-blob-type': 'BlockBlob',
-            'Content-Type': file.type || 'application/octet-stream',
-            'Content-Length': file.size.toString()
-          },
-          body: file
-        }
-      } else {
-        // Use proxy
-        const url = new URL(uploadUrl)
-        targetUrl = `/blob-upload${url.pathname}${url.search}`
-        requestOptions = {
-          method: 'PUT',
-          headers: {
-            'x-ms-blob-type': 'BlockBlob',
-            'Content-Type': file.type || 'application/octet-stream',
-            'Content-Length': file.size.toString()
-          },
-          body: file
-        }
-      }
+      // Extract the path from the Azure URL
+      const url = new URL(uploadUrl)
+      const proxyPath = `/blob-upload${url.pathname}${url.search}`
       
       if (onProgress) onProgress(10)
       
-      const response = await fetch(targetUrl, requestOptions)
+      const response = await fetch(proxyPath, {
+        method: 'PUT',
+        headers: {
+          'x-ms-blob-type': 'BlockBlob',
+          'Content-Type': file.type || 'application/octet-stream',
+        },
+        body: file
+      })
       
-      console.log(`${isDirect ? 'Direct' : 'Proxy'} upload response: ${response.status} ${response.statusText}`)
+      console.log(`Proxy upload response: ${response.status} ${response.statusText}`)
 
       if (!response.ok) {
         const errorText = await response.text()
-        console.error(`${isDirect ? 'Direct' : 'Proxy'} upload failed: ${errorText}`)
-        throw new Error(`Failed to upload file: ${response.status} ${response.statusText}`)
+        console.error(`Proxy upload failed: ${errorText}`)
+        throw new Error(`Failed to upload via proxy: ${response.status} ${response.statusText}`)
       }
       
-      console.log(`File uploaded successfully via ${isDirect ? 'direct' : 'proxy'} upload`)
+      console.log('Proxy upload successful!')
       if (onProgress) onProgress(100)
       
     } catch (error) {
-      console.error(`${isDirect ? 'Direct' : 'Proxy'} upload failed:`, error)
+      console.error('Proxy upload failed:', error)
       throw error
-    }
-  }
-
-  async uploadFileInChunks(uploadUrl, file, chunkSize, onProgress) {
-    console.log(`Starting chunked upload: ${Math.ceil(file.size / chunkSize)} chunks of ${(chunkSize / 1024 / 1024).toFixed(1)}MB each`)
-    
-    // For chunked uploads, we need to upload the file in multiple smaller pieces
-    // Since Azure Block Blob API is complex through proxy, let's try a simpler approach:
-    // Upload the file in sequential chunks and reassemble on the server side
-    
-    const totalChunks = Math.ceil(file.size / chunkSize)
-    const uploadId = Date.now().toString() + Math.random().toString(36).substr(2, 9)
-    
-    try {
-      // Upload each chunk
-      for (let i = 0; i < totalChunks; i++) {
-        const start = i * chunkSize
-        const end = Math.min(start + chunkSize, file.size)
-        const chunk = file.slice(start, end)
-        
-        console.log(`Uploading chunk ${i + 1}/${totalChunks} (${start}-${end})`)
-        
-        const url = new URL(uploadUrl)
-        // Use a special chunk upload endpoint with metadata
-        const chunkPath = `/blob-upload${url.pathname}${url.search}&chunkIndex=${i}&totalChunks=${totalChunks}&uploadId=${uploadId}`
-        
-        const response = await fetch(chunkPath, {
-          method: 'PUT',
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'Content-Length': chunk.size.toString(),
-            'X-Chunk-Index': i.toString(),
-            'X-Total-Chunks': totalChunks.toString(),
-            'X-Upload-Id': uploadId,
-            'X-Original-Filename': file.name,
-            'X-Original-Content-Type': file.type || 'application/octet-stream'
-          },
-          body: chunk
-        })
-        
-        if (!response.ok) {
-          const errorText = await response.text()
-          console.error(`Chunk ${i + 1} upload failed: ${errorText}`)
-          throw new Error(`Failed to upload chunk ${i + 1}: ${response.status} ${response.statusText}`)
-        }
-        
-        console.log(`Chunk ${i + 1}/${totalChunks} uploaded successfully`)
-        
-        // Update progress (reserve last 10% for finalization)
-        if (onProgress) {
-          const progress = Math.round(((i + 1) / totalChunks) * 90)
-          onProgress(progress)
-        }
-      }
-      
-      // Finalize the upload by telling the server to reassemble chunks
-      console.log('Finalizing chunked upload...')
-      const url = new URL(uploadUrl)
-      const finalizePath = `/blob-upload${url.pathname}${url.search}`
-      
-      const finalizeResponse = await fetch(finalizePath, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Upload-Id': uploadId,
-          'X-Total-Chunks': totalChunks.toString(),
-          'X-Original-Content-Type': file.type || 'application/octet-stream',
-          'X-Finalize': 'true'
-        },
-        body: JSON.stringify({
-          uploadId,
-          totalChunks,
-          originalSize: file.size,
-          originalName: file.name,
-          contentType: file.type || 'application/octet-stream'
-        })
-      })
-      
-      if (!finalizeResponse.ok) {
-        const errorText = await finalizeResponse.text()
-        console.error(`Finalization failed: ${errorText}`)
-        throw new Error(`Failed to finalize upload: ${finalizeResponse.status} ${finalizeResponse.statusText}`)
-      }
-      
-      console.log('Chunked upload completed successfully!')
-      if (onProgress) onProgress(100)
-      
-    } catch (error) {
-      console.error('Chunked upload failed:', error)
-      throw new Error(`Chunked upload failed: ${error.message}`)
     }
   }
 
