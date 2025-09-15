@@ -40,31 +40,52 @@ const SplatBrowser = ({ apiKey, onSelectJob, addLog }) => {
       const data = await vid2sceneAPI.getJobs(50, 0) // Get up to 50 recent jobs
       
       console.log('API Response:', data) // Debug log
-      addLog(`API returned: ${JSON.stringify(data, null, 2)}`)
+      console.log('Full response structure:', JSON.stringify(data, null, 2)) // More detailed debug
       
       // Show ALL jobs for now to debug the status issue
       const allJobs = data.results || data || []
       
       // Log each job's status for debugging
       allJobs.forEach((job, index) => {
+        console.log(`Job ${index} full object:`, job)
         console.log(`Job ${index}:`, {
           id: job.id || job.job_id,
           status: job.status,
+          state: job.state, // Maybe it's called 'state' instead of 'status'
           progress: job.progress,
-          title: job.title
+          title: job.title,
+          allKeys: Object.keys(job)
         })
       })
       
-      // Filter jobs to only show ones with "Finished" status
-      const jobsToShow = allJobs.filter(job => {
-        // Vid2Scene API uses "Finished" (with capital F)
-        const status = job.status
-        const isFinished = status === 'Finished'
-        
-        console.log(`Job ${job.id || job.job_id}: status="${status}", showing: ${isFinished}`)
-        
-        return isFinished
-      })
+      // According to the API docs, the list endpoint only returns job_id and title
+      // We need to check individual job status to determine if it's finished
+      // For now, let's show all jobs and check their status individually
+      const jobsToShow = []
+      
+      for (const job of allJobs) {
+        try {
+          const jobId = job.job_id || job.id
+          console.log(`Checking detailed status for job: ${jobId}`)
+          
+          // Get detailed job info to check status
+          const jobDetails = await vid2sceneAPI.getJobStatus(jobId)
+          console.log(`Job ${jobId} details:`, jobDetails)
+          
+          if (jobDetails && jobDetails.status === 'Finished') {
+            jobsToShow.push({
+              ...job,
+              ...jobDetails,
+              id: jobId
+            })
+            console.log(`Job ${jobId} is finished, adding to display`)
+          } else {
+            console.log(`Job ${jobId} status: ${jobDetails?.status || 'unknown'}, not showing`)
+          }
+        } catch (err) {
+          console.error(`Failed to get status for job ${job.job_id || job.id}:`, err)
+        }
+      }
 
       console.log('All jobs:', allJobs)
       console.log('Jobs to show:', jobsToShow)

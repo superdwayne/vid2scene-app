@@ -2,7 +2,6 @@
   "name": "vid2scene-app",
   "version": "1.0.0",
   "description": "A web application for Vid2Scene Gaussian Splatting API with professional 3D viewer",
-  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -18,9 +17,12 @@
     "three": "^0.180.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.55.0",
     "@types/react": "^18.2.15",
     "@types/react-dom": "^18.2.7",
     "@vitejs/plugin-react": "^4.0.3",
+    "gh-pages": "^6.3.0",
+    "playwright": "^1.55.0",
     "vite": "^4.4.5"
   },
   "engines": {

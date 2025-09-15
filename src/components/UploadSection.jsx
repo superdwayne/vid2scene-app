@@ -21,6 +21,7 @@ const UploadSection = ({
 }) => {
   const fileInputRef = useRef(null)
   const [showRecorder, setShowRecorder] = useState(false)
+  const [uploadProgress, setUploadProgress] = useState(0)
 
   const handleFileSelect = (file) => {
     console.log('=== FILE SELECTION DEBUG ===')
@@ -98,12 +99,21 @@ const UploadSection = ({
       const uploadData = await vid2sceneAPI.generateUploadUrl(fileExtension)
       console.log('Upload data received:', uploadData)
       
-      // Step 2: Upload file
+      // Step 2: Upload file with progress tracking
       addLog('Uploading file to cloud storage...')
       console.log('Starting file upload to:', uploadData.url)
-      await vid2sceneAPI.uploadFile(uploadData.url, selectedFile)
+      
+      const progressCallback = (progress) => {
+        setUploadProgress(progress)
+        if (progress < 100) {
+          addLog(`Upload progress: ${progress}%`)
+        }
+      }
+      
+      await vid2sceneAPI.uploadFile(uploadData.url, selectedFile, progressCallback)
       console.log('File upload completed')
       addLog('File uploaded successfully')
+      setUploadProgress(100)
 
       // Step 3: Create processing job
       addLog('Creating processing job...')
@@ -123,6 +133,7 @@ const UploadSection = ({
       addLog(`Error: ${err.message}`)
     } finally {
       setIsUploading(false)
+      setUploadProgress(0)
     }
   }
 
@@ -197,6 +208,18 @@ const UploadSection = ({
       {error && <div className="error-message">{error}</div>}
       {success && <div className="success-message">{success}</div>}
 
+      {isUploading && uploadProgress > 0 && (
+        <div className="upload-progress">
+          <div className="progress-bar">
+            <div 
+              className="progress-fill" 
+              style={{ width: `${uploadProgress}%` }}
+            ></div>
+          </div>
+          <div className="progress-text">{uploadProgress}% uploaded</div>
+        </div>
+      )}
+
       <button 
         className="btn primary"
         onClick={startProcessing}
@@ -205,7 +228,7 @@ const UploadSection = ({
         {isUploading ? (
           <>
             <Loader2 className="loading-spinner" />
-            Uploading...
+            {uploadProgress > 0 ? `Uploading... ${uploadProgress}%` : 'Uploading...'}
           </>
         ) : (
           <>

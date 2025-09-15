@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   // Enable CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -19,6 +19,10 @@ export default async function handler(req, res) {
     const targetUrl = `https://vid2scene.com${path}${queryString ? '?' + queryString : ''}`;
     
     console.log(`Proxying ${method} request to: ${targetUrl}`);
+    console.log(`Original query:`, req.query);
+    console.log(`Extracted path:`, path);
+    console.log(`Other params:`, otherParams);
+    console.log(`Final URL:`, targetUrl);
 
     // Forward the request to Vid2Scene API
     const forwardHeaders = {};
@@ -74,8 +78,8 @@ export default async function handler(req, res) {
           res.setHeader('Content-Length', blobResponse.headers.get('content-length') || '0');
           
           // Stream the file content
-          const buffer = await blobResponse.buffer();
-          res.status(200).send(buffer);
+          const buffer = await blobResponse.arrayBuffer();
+          res.status(200).send(Buffer.from(buffer));
           return;
         }
       }
@@ -91,8 +95,8 @@ export default async function handler(req, res) {
       const data = await response.json();
       res.status(response.status).json(data);
     } else {
-      const buffer = await response.buffer();
-      res.status(response.status).send(buffer);
+      const buffer = await response.arrayBuffer();
+      res.status(response.status).send(Buffer.from(buffer));
     }
 
   } catch (error) {

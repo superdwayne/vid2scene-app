@@ -1,4 +1,4 @@
-export default async function handler(req, res) {
+module.exports = async function handler(req, res) {
   // Enable CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
@@ -17,6 +17,8 @@ export default async function handler(req, res) {
     const targetUrl = `https://vid2scenestorage.blob.core.windows.net${path}`;
     
     console.log(`Proxying blob ${method} request to: ${targetUrl}`);
+    console.log(`Request path param:`, path);
+    console.log(`Request headers:`, headers);
 
     // Forward the request to Azure Blob Storage
     const forwardHeaders = {};
@@ -31,6 +33,9 @@ export default async function handler(req, res) {
     if (headers['content-length']) {
       forwardHeaders['Content-Length'] = headers['content-length'];
     }
+    if (headers['x-ms-blob-content-type']) {
+      forwardHeaders['x-ms-blob-content-type'] = headers['x-ms-blob-content-type'];
+    }
 
     const fetchOptions = {
       method,
@@ -38,13 +43,21 @@ export default async function handler(req, res) {
     };
 
     // Add body for PUT requests (file uploads)
-    if (method === 'PUT' && req.body) {
-      fetchOptions.body = req.body;
+    if (method === 'PUT') {
+      if (req.body) {
+        fetchOptions.body = req.body;
+      } else if (req) {
+        // Handle streaming body
+        fetchOptions.body = req;
+      }
     }
+
+    console.log(`Sending request to Azure with headers:`, forwardHeaders);
 
     const response = await fetch(targetUrl, fetchOptions);
     
     console.log(`Blob response status: ${response.status}`);
+    console.log(`Blob response headers:`, Object.fromEntries(response.headers.entries()));
 
     // Forward response headers
     response.headers.forEach((value, key) => {
@@ -68,10 +81,11 @@ export default async function handler(req, res) {
   }
 }
 
-export const config = {
+module.exports.config = {
   api: {
     bodyParser: {
       sizeLimit: '100mb',
     },
   },
+  maxDuration: 60
 }

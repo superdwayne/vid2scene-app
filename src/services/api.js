@@ -1,7 +1,5 @@
 // Use different API base depending on environment
-const API_BASE = typeof window !== 'undefined' && window.location.hostname.includes('vercel.app') 
-  ? '' // Use relative URLs for Vercel deployment
-  : '/api' // Use proxy for local development
+const API_BASE = '/api' // Always use /api prefix for proper Vercel routing
 
 class Vid2SceneAPI {
   constructor() {
@@ -48,23 +46,61 @@ class Vid2SceneAPI {
     return data
   }
 
-  async uploadFile(uploadUrl, file) {
+  async uploadFile(uploadUrl, file, onProgress) {
     console.log(`Uploading file: ${file.name} (${file.size} bytes) to ${uploadUrl}`)
     
+    // For large files (>5MB), skip proxy and go direct to avoid size limits and CORS issues
+    if (file.size > 5 * 1024 * 1024) {
+      console.log(`Large file detected (${(file.size / 1024 / 1024).toFixed(2)}MB), using direct upload to avoid proxy limits`)
+      
+      try {
+        // Report progress at start
+        if (onProgress) onProgress(10)
+        
+        const response = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'x-ms-blob-type': 'BlockBlob',
+            'Content-Type': file.type || 'application/octet-stream',
+            'Content-Length': file.size.toString()
+          },
+          body: file
+        })
+
+        console.log(`Direct upload response: ${response.status} ${response.statusText}`)
+
+        if (!response.ok) {
+          const errorText = await response.text()
+          console.error(`Direct upload failed: ${errorText}`)
+          throw new Error(`Failed to upload large file directly: ${response.status} ${response.statusText}`)
+        }
+        
+        console.log('Large file uploaded successfully via direct upload')
+        if (onProgress) onProgress(100)
+        return
+        
+      } catch (directError) {
+        console.error('Direct upload failed for large file:', directError)
+        throw new Error(`Large file upload failed: ${directError.message}. Note: Large files must be uploaded directly to Azure due to CORS restrictions in local development.`)
+      }
+    }
+    
+    // For smaller files, try proxy first, then direct upload
     try {
-      // Try to proxy the blob storage upload through our server
+      // Try to proxy the blob storage upload through our server for small files
       if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
         // Extract the path from the Azure URL
         const url = new URL(uploadUrl)
         const proxyPath = `/blob-upload${url.pathname}${url.search}`
         
-        console.log(`Using proxy path: ${proxyPath}`)
+        console.log(`Using proxy path for small file: ${proxyPath}`)
         
         const response = await fetch(proxyPath, {
           method: 'PUT',
           headers: {
             'x-ms-blob-type': 'BlockBlob',
-            'Content-Type': file.type || 'application/octet-stream'
+            'Content-Type': file.type || 'application/octet-stream',
+            'Content-Length': file.size.toString()
           },
           body: file
         })
@@ -77,7 +113,8 @@ class Vid2SceneAPI {
           throw new Error(`Failed to upload file via proxy: ${response.status} ${response.statusText}`)
         }
         
-        console.log('File uploaded successfully via proxy')
+        console.log('Small file uploaded successfully via proxy')
+        if (onProgress) onProgress(100)
         return
       }
     } catch (proxyError) {
@@ -90,7 +127,8 @@ class Vid2SceneAPI {
       method: 'PUT',
       headers: {
         'x-ms-blob-type': 'BlockBlob',
-        'Content-Type': file.type || 'application/octet-stream'
+        'Content-Type': file.type || 'application/octet-stream',
+        'Content-Length': file.size.toString()
       },
       body: file
     })
@@ -104,7 +142,9 @@ class Vid2SceneAPI {
     }
     
     console.log('File uploaded successfully via direct upload')
+    if (onProgress) onProgress(100)
   }
+
 
   async createJob(blobName, title) {
     const response = await fetch(`${API_BASE}/submit-job/`, {
@@ -221,15 +261,43 @@ class Vid2SceneAPI {
   }
 
   async getJobs(limit = 20, offset = 0) {
-    const response = await fetch(`${API_BASE}/jobs/?limit=${limit}&offset=${offset}`, {
+    // Use a different approach - pass query params through the proxy correctly
+    const url = `${API_BASE}/proxy?path=/api/v1/jobs/&limit=${limit}&offset=${offset}`;
+    console.log(`Making request to: ${url}`);
+    
+    const response = await fetch(url, {
       headers: {
         'Authorization': `Api-Key ${this.apiKey}`
       }
     })
 
+    console.log(`Response status: ${response.status} ${response.statusText}`);
+
     if (!response.ok) {
       const errorText = await response.text()
+      console.error(`API Error Response: ${errorText}`);
       throw new Error(`Failed to fetch jobs: ${response.status} ${response.statusText} - ${errorText}`)
+    }
+
+    return response.json()
+  }
+
+  async getJobStatus(jobId) {
+    const url = `${API_BASE}/proxy?path=/api/v1/jobs/${jobId}/`;
+    console.log(`Getting job status for ${jobId}: ${url}`);
+    
+    const response = await fetch(url, {
+      headers: {
+        'Authorization': `Api-Key ${this.apiKey}`
+      }
+    })
+
+    console.log(`Job status response: ${response.status} ${response.statusText}`);
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      console.error(`Job status API Error: ${errorText}`);
+      throw new Error(`Failed to fetch job status: ${response.status} ${response.statusText} - ${errorText}`)
     }
 
     return response.json()
