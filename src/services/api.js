@@ -49,51 +49,17 @@ class Vid2SceneAPI {
   async uploadFile(uploadUrl, file, onProgress) {
     console.log(`Uploading file: ${file.name} (${file.size} bytes) to ${uploadUrl}`)
     
-    // For large files (>5MB), skip proxy and go direct to avoid size limits and CORS issues
-    if (file.size > 5 * 1024 * 1024) {
-      console.log(`Large file detected (${(file.size / 1024 / 1024).toFixed(2)}MB), using direct upload to avoid proxy limits`)
-      
+    // Always try proxy first for Azure Blob Storage to handle CORS properly
+    if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
       try {
-        // Report progress at start
-        if (onProgress) onProgress(10)
-        
-        const response = await fetch(uploadUrl, {
-          method: 'PUT',
-          headers: {
-            'x-ms-blob-type': 'BlockBlob',
-            'Content-Type': file.type || 'application/octet-stream',
-            'Content-Length': file.size.toString()
-          },
-          body: file
-        })
-
-        console.log(`Direct upload response: ${response.status} ${response.statusText}`)
-
-        if (!response.ok) {
-          const errorText = await response.text()
-          console.error(`Direct upload failed: ${errorText}`)
-          throw new Error(`Failed to upload large file directly: ${response.status} ${response.statusText}`)
-        }
-        
-        console.log('Large file uploaded successfully via direct upload')
-        if (onProgress) onProgress(100)
-        return
-        
-      } catch (directError) {
-        console.error('Direct upload failed for large file:', directError)
-        throw new Error(`Large file upload failed: ${directError.message}. Note: Large files must be uploaded directly to Azure due to CORS restrictions in local development.`)
-      }
-    }
-    
-    // For smaller files, try proxy first, then direct upload
-    try {
-      // Try to proxy the blob storage upload through our server for small files
-      if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
         // Extract the path from the Azure URL
         const url = new URL(uploadUrl)
         const proxyPath = `/blob-upload${url.pathname}${url.search}`
         
-        console.log(`Using proxy path for small file: ${proxyPath}`)
+        console.log(`Using proxy path: ${proxyPath}`)
+        
+        // Report initial progress
+        if (onProgress) onProgress(10)
         
         const response = await fetch(proxyPath, {
           method: 'PUT',
@@ -110,39 +76,66 @@ class Vid2SceneAPI {
         if (!response.ok) {
           const errorText = await response.text()
           console.error(`Proxy upload failed: ${errorText}`)
+          
+          // Check if it's a size limit error and provide helpful message
+          if (response.status === 413 || errorText.includes('too large') || errorText.includes('Request Entity Too Large')) {
+            throw new Error(`File too large for proxy upload (${(file.size / 1024 / 1024).toFixed(2)}MB). This is a limitation of the current proxy setup.`)
+          }
+          
           throw new Error(`Failed to upload file via proxy: ${response.status} ${response.statusText}`)
         }
         
-        console.log('Small file uploaded successfully via proxy')
+        console.log('File uploaded successfully via proxy')
         if (onProgress) onProgress(100)
         return
+        
+      } catch (proxyError) {
+        console.error('Proxy upload failed:', proxyError)
+        
+        // If proxy fails due to size limits, provide clear guidance
+        if (proxyError.message.includes('too large') || proxyError.message.includes('413')) {
+          throw new Error(`Upload failed: File is too large (${(file.size / 1024 / 1024).toFixed(2)}MB) for the current proxy setup. Please try with a smaller file or contact support for large file upload options.`)
+        }
+        
+        // For other proxy errors, attempt direct upload as fallback
+        console.warn('Attempting direct upload as fallback...')
       }
-    } catch (proxyError) {
-      console.warn('Proxy upload failed, trying direct upload:', proxyError)
     }
 
-    // Fallback to direct upload
+    // Fallback to direct upload (will likely fail due to CORS in browser, but worth trying)
     console.log('Attempting direct upload to Azure...')
-    const response = await fetch(uploadUrl, {
-      method: 'PUT',
-      headers: {
-        'x-ms-blob-type': 'BlockBlob',
-        'Content-Type': file.type || 'application/octet-stream',
-        'Content-Length': file.size.toString()
-      },
-      body: file
-    })
+    try {
+      const response = await fetch(uploadUrl, {
+        method: 'PUT',
+        headers: {
+          'x-ms-blob-type': 'BlockBlob',
+          'Content-Type': file.type || 'application/octet-stream',
+          'Content-Length': file.size.toString()
+        },
+        body: file
+      })
 
-    console.log(`Direct upload response: ${response.status} ${response.statusText}`)
+      console.log(`Direct upload response: ${response.status} ${response.statusText}`)
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error(`Direct upload failed: ${errorText}`)
-      throw new Error(`Failed to upload file: ${response.status} ${response.statusText}`)
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error(`Direct upload failed: ${errorText}`)
+        throw new Error(`Failed to upload file directly: ${response.status} ${response.statusText}`)
+      }
+      
+      console.log('File uploaded successfully via direct upload')
+      if (onProgress) onProgress(100)
+      
+    } catch (directError) {
+      console.error('Direct upload also failed:', directError)
+      
+      // Provide helpful error message about CORS and file size limitations
+      if (directError.message.includes('Failed to fetch') || directError.message.includes('CORS')) {
+        throw new Error(`Upload failed due to browser CORS restrictions. The proxy couldn't handle this file size (${(file.size / 1024 / 1024).toFixed(2)}MB). Please try with a smaller file.`)
+      }
+      
+      throw new Error(`Upload failed: ${directError.message}`)
     }
-    
-    console.log('File uploaded successfully via direct upload')
-    if (onProgress) onProgress(100)
   }
 
 
