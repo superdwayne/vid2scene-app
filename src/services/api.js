@@ -52,6 +52,9 @@ class Vid2SceneAPI {
     const fileSizeMB = file.size / 1024 / 1024
     const PROXY_SIZE_LIMIT_MB = 4 // Vercel serverless function limit is 4.5MB, use 4MB to be safe
     
+    console.log(`File size: ${fileSizeMB.toFixed(2)}MB, Proxy limit: ${PROXY_SIZE_LIMIT_MB}MB`)
+    console.log(`Will use proxy: ${fileSizeMB <= PROXY_SIZE_LIMIT_MB}`)
+    
     // For small files (≤4MB), use proxy to handle CORS
     if (fileSizeMB <= PROXY_SIZE_LIMIT_MB && uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
       try {
