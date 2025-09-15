@@ -43,11 +43,8 @@ module.exports = async function handler(req, res) {
 
     // Add body for PUT requests (file uploads)
     if (method === 'PUT') {
-      if (req.body) {
-        fetchOptions.body = req.body;
-      } else if (req) {
-        fetchOptions.body = req;
-      }
+      // For Vercel Edge Runtime, we need to properly stream the request body
+      fetchOptions.body = req.body || req;
     }
 
     console.log(`Sending request to Azure with headers:`, forwardHeaders);

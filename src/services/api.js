@@ -52,9 +52,8 @@ class Vid2SceneAPI {
     const fileSizeMB = file.size / 1024 / 1024
     console.log(`File size: ${fileSizeMB.toFixed(2)}MB`)
     
-    // For small files (< 5 MB) we prefer the proxy to avoid potential CORS issues.
-    // For larger files, Vercel serverless function limits (4.5 MB) will cause the
-    // proxy to fail, so we skip it and upload directly to Azure.
+    // Use proxy only for small files to avoid Vercel's 4.5 MB function limit
+    // Large files must go directly to Azure (requires CORS to be enabled)
     const shouldUseProxy = fileSizeMB < 5
 
     if (shouldUseProxy) {
