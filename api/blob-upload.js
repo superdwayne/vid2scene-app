@@ -44,12 +44,9 @@ module.exports = async function handler(req, res) {
 
     // Add body for PUT requests (file uploads)
     if (method === 'PUT') {
-      if (req.body) {
-        fetchOptions.body = req.body;
-      } else if (req) {
-        // Handle streaming body
-        fetchOptions.body = req;
-      }
+      // With bodyParser disabled, always stream the request directly
+      fetchOptions.body = req;
+      console.log('Streaming request body directly to Azure');
     }
 
     console.log(`Sending request to Azure with headers:`, forwardHeaders);
@@ -83,9 +80,7 @@ module.exports = async function handler(req, res) {
 
 module.exports.config = {
   api: {
-    bodyParser: {
-      sizeLimit: '100mb',
-    },
+    bodyParser: false, // Disable body parsing to handle streaming
   },
   maxDuration: 300
 }
