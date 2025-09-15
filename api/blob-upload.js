@@ -1,3 +1,6 @@
+// Simple in-memory chunk storage (for demo - in production use proper storage)
+const chunkStorage = new Map();
+
 module.exports = async function handler(req, res) {
   // Enable CORS
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -10,15 +13,26 @@ module.exports = async function handler(req, res) {
   }
 
   try {
-    const { path } = req.query;
+    const { path, chunkIndex, totalChunks, uploadId, finalize } = req.query;
     const { method, headers } = req;
 
-    // Build the Azure Blob Storage URL
+    // Handle chunk finalization
+    if (finalize === 'true' && method === 'POST') {
+      console.log(`Finalizing chunked upload: ${uploadId}`);
+      return await finalizeChunkedUpload(req, res, path, uploadId, parseInt(totalChunks));
+    }
+
+    // Handle chunked upload
+    if (chunkIndex !== undefined && totalChunks !== undefined && uploadId) {
+      console.log(`Handling chunk ${parseInt(chunkIndex) + 1}/${totalChunks} for upload ${uploadId}`);
+      return await handleChunkUpload(req, res, path, parseInt(chunkIndex), parseInt(totalChunks), uploadId);
+    }
+
+    // Handle regular single file upload
     const targetUrl = `https://vid2scenestorage.blob.core.windows.net${path}`;
     
     console.log(`Proxying blob ${method} request to: ${targetUrl}`);
     console.log(`Request path param:`, path);
-    console.log(`Request headers:`, headers);
 
     // Forward the request to Azure Blob Storage
     const forwardHeaders = {};
@@ -47,7 +61,6 @@ module.exports = async function handler(req, res) {
       if (req.body) {
         fetchOptions.body = req.body;
       } else if (req) {
-        // Handle streaming body if bodyParser is disabled
         fetchOptions.body = req;
       }
     }
@@ -57,7 +70,6 @@ module.exports = async function handler(req, res) {
     const response = await fetch(targetUrl, fetchOptions);
     
     console.log(`Blob response status: ${response.status}`);
-    console.log(`Blob response headers:`, Object.fromEntries(response.headers.entries()));
 
     // Forward response headers
     response.headers.forEach((value, key) => {
@@ -81,11 +93,128 @@ module.exports = async function handler(req, res) {
   }
 }
 
+async function handleChunkUpload(req, res, path, chunkIndex, totalChunks, uploadId) {
+  try {
+    console.log(`Storing chunk ${chunkIndex + 1}/${totalChunks} for upload ${uploadId}`);
+    
+    // Store the chunk temporarily
+    const chunkKey = `${uploadId}_${chunkIndex}`;
+    
+    // Read the chunk data
+    const chunks = [];
+    for await (const chunk of req) {
+      chunks.push(chunk);
+    }
+    const chunkData = Buffer.concat(chunks);
+    
+    // Store chunk in memory (in production, use proper storage like Redis or disk)
+    if (!chunkStorage.has(uploadId)) {
+      chunkStorage.set(uploadId, {
+        chunks: new Map(),
+        metadata: {
+          path,
+          totalChunks,
+          receivedChunks: 0
+        }
+      });
+    }
+    
+    const uploadData = chunkStorage.get(uploadId);
+    uploadData.chunks.set(chunkIndex, chunkData);
+    uploadData.metadata.receivedChunks++;
+    
+    console.log(`Chunk ${chunkIndex + 1}/${totalChunks} stored successfully. Total received: ${uploadData.metadata.receivedChunks}`);
+    
+    res.status(200).json({ 
+      success: true, 
+      chunkIndex, 
+      receivedChunks: uploadData.metadata.receivedChunks 
+    });
+    
+  } catch (error) {
+    console.error('Chunk upload error:', error);
+    res.status(500).json({ 
+      error: 'Chunk upload failed', 
+      message: error.message 
+    });
+  }
+}
+
+async function finalizeChunkedUpload(req, res, path, uploadId, totalChunks) {
+  try {
+    console.log(`Finalizing upload ${uploadId} with ${totalChunks} chunks`);
+    
+    const uploadData = chunkStorage.get(uploadId);
+    if (!uploadData) {
+      throw new Error(`Upload ${uploadId} not found`);
+    }
+    
+    if (uploadData.metadata.receivedChunks !== totalChunks) {
+      throw new Error(`Missing chunks: received ${uploadData.metadata.receivedChunks}, expected ${totalChunks}`);
+    }
+    
+    // Reassemble the file from chunks
+    const fileChunks = [];
+    for (let i = 0; i < totalChunks; i++) {
+      const chunkData = uploadData.chunks.get(i);
+      if (!chunkData) {
+        throw new Error(`Missing chunk ${i}`);
+      }
+      fileChunks.push(chunkData);
+    }
+    
+    const completeFile = Buffer.concat(fileChunks);
+    console.log(`Reassembled file: ${completeFile.length} bytes`);
+    
+    // Upload the complete file to Azure
+    const targetUrl = `https://vid2scenestorage.blob.core.windows.net${path}`;
+    console.log(`Uploading reassembled file to: ${targetUrl}`);
+    
+    const response = await fetch(targetUrl, {
+      method: 'PUT',
+      headers: {
+        'x-ms-blob-type': 'BlockBlob',
+        'Content-Type': req.headers['x-original-content-type'] || 'application/octet-stream',
+        'Content-Length': completeFile.length.toString()
+      },
+      body: completeFile
+    });
+    
+    // Clean up stored chunks
+    chunkStorage.delete(uploadId);
+    
+    if (response.ok) {
+      console.log(`Chunked upload ${uploadId} completed successfully`);
+      res.status(200).json({ 
+        success: true, 
+        message: 'Chunked upload completed successfully',
+        totalSize: completeFile.length
+      });
+    } else {
+      const errorText = await response.text();
+      console.error('Final upload to Azure failed:', errorText);
+      res.status(response.status).json({ 
+        error: 'Final upload failed', 
+        message: errorText 
+      });
+    }
+    
+  } catch (error) {
+    console.error('Finalize upload error:', error);
+    
+    // Clean up on error
+    chunkStorage.delete(uploadId);
+    
+    res.status(500).json({ 
+      error: 'Finalize upload failed', 
+      message: error.message 
+    });
+  }
+}
+
 module.exports.config = {
   api: {
-    bodyParser: {
-      sizeLimit: '4mb', // Match Vercel's ~4.5MB limit, use 4MB to be safe
-    },
+    bodyParser: false, // Disable to handle streaming for chunked uploads
   },
   maxDuration: 300
 }
