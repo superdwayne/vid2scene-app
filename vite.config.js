@@ -35,11 +35,19 @@ export default defineConfig({
         }
       },
       '/blob-upload': {
-        target: 'https://vid2scene-public-9cfhw6rp0-dpms-projects-8cd1083b.vercel.app',
+        // For large uploads (>5 MB) Vercel's serverless function limit is exceeded, so
+        // when running the Vite dev server we stream the file **directly** to Azure
+        // Blob Storage.  We still keep the same client-side path structure
+        // (/blob-upload/<container>/<blob>?SAS) but strip the leading prefix so the
+        // request path matches Azure's expected format.
+        target: 'https://vid2scenestorage.blob.core.windows.net',
         changeOrigin: true,
+        // Remove the "/blob-upload" prefix before forwarding so
+        //   /blob-upload/container/blob -> /container/blob
+        rewrite: (path) => path.replace(/^\/blob-upload/, ''),
         configure: (proxy, _options) => {
           proxy.on('proxyReq', (proxyReq, req, _res) => {
-            console.log(`[DEV PROXY] ${req.method} ${req.url} -> Production Vercel`);
+            console.log(`[DEV PROXY] ${req.method} ${req.url} -> Azure Blob Storage`);
           });
         }
       }
