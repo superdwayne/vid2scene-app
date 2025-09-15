@@ -8,6 +8,7 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
   const [recordingTime, setRecordingTime] = useState(0)
   const [isPreview, setIsPreview] = useState(false)
   const [hasPermission, setHasPermission] = useState(null)
+  const [isStartingRecording, setIsStartingRecording] = useState(false)
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -66,11 +67,30 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
 
   // Start recording
   const startRecording = useCallback(async () => {
+    console.log('=== START RECORDING DEBUG ===')
+    console.log('Current stream:', streamRef.current)
+    console.log('Has permission:', hasPermission)
+    console.log('Is recording:', isRecording)
+    console.log('Is starting recording:', isStartingRecording)
+    
+    // Prevent double-taps and multiple simultaneous recording attempts
+    if (isRecording || isStartingRecording) {
+      console.log('Already recording or starting recording, ignoring...')
+      return
+    }
+
+    setIsStartingRecording(true)
+    
     if (!streamRef.current) {
+      console.log('No stream, initializing camera...')
       await initializeCamera()
     }
 
-    if (!streamRef.current) return
+    if (!streamRef.current) {
+      console.error('Still no stream after initialization')
+      setIsStartingRecording(false)
+      return
+    }
 
     try {
       chunksRef.current = []
@@ -94,13 +114,17 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
       }
 
       mediaRecorder.start()
+      console.log('MediaRecorder started, setting isRecording to true')
       setIsRecording(true)
+      setIsStartingRecording(false)
       setRecordingTime(0)
       startTimer()
+      console.log('Recording started successfully')
     } catch (error) {
       console.error('Error starting recording:', error)
+      setIsStartingRecording(false)
     }
-  }, [])
+  }, [isRecording, isStartingRecording, hasPermission])
 
   // Stop recording
   const stopRecording = useCallback(() => {
@@ -244,13 +268,31 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
               <button 
                 className="btn record-btn"
                 onClick={startRecording}
-                disabled={!hasPermission}
+                disabled={!hasPermission || isStartingRecording}
               >
-                <div className="record-icon"></div>
-                Start Recording
+                {isStartingRecording ? (
+                  <>
+                    <div className="loading-spinner"></div>
+                    Starting...
+                  </>
+                ) : (
+                  <>
+                    <div className="record-icon"></div>
+                    Start Recording
+                  </>
+                )}
               </button>
             ) : (
               <div className="recording-actions">
+                <div className="recording-status">
+                  <div className="rec-indicator">
+                    <div className={`rec-dot ${isPaused ? 'paused' : ''}`}></div>
+                    <span className="rec-text">
+                      {isPaused ? 'PAUSED' : 'RECORDING'} {formatTime(recordingTime)}
+                    </span>
+                  </div>
+                </div>
+                
                 <button 
                   className="btn pause-btn"
                   onClick={togglePause}
@@ -264,7 +306,7 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
                   onClick={stopRecording}
                 >
                   <Square className="icon" />
-                  Stop
+                  Stop Recording
                 </button>
               </div>
             )}
