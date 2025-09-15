@@ -52,43 +52,43 @@ class Vid2SceneAPI {
     const fileSizeMB = file.size / 1024 / 1024
     console.log(`File size: ${fileSizeMB.toFixed(2)}MB`)
     
-    // Try direct upload first (as per Vid2Scene API design)
+    // Always try proxy first to avoid CORS issues
     try {
-      console.log('Attempting direct upload to Azure...')
-      if (onProgress) onProgress(10)
+      console.log('Attempting upload via proxy...')
+      return await this.uploadViaProxy(uploadUrl, file, onProgress)
+    } catch (proxyError) {
+      console.error('Proxy upload failed:', proxyError)
       
-      const response = await fetch(uploadUrl, {
-        method: 'PUT',
-        headers: {
-          'x-ms-blob-type': 'BlockBlob',
-          'Content-Type': file.type || 'application/octet-stream',
-        },
-        body: file
-      })
+      // If proxy fails, try direct upload as fallback
+      console.log('Proxy failed, trying direct upload...')
+      try {
+        if (onProgress) onProgress(10)
+        
+        const response = await fetch(uploadUrl, {
+          method: 'PUT',
+          headers: {
+            'x-ms-blob-type': 'BlockBlob',
+            'Content-Type': file.type || 'application/octet-stream',
+          },
+          body: file
+        })
 
-      console.log(`Direct upload response: ${response.status} ${response.statusText}`)
+        console.log(`Direct upload response: ${response.status} ${response.statusText}`)
 
-      if (response.ok) {
-        console.log('Direct upload successful!')
-        if (onProgress) onProgress(100)
-        return
-      } else {
-        const errorText = await response.text()
-        console.error(`Direct upload failed: ${errorText}`)
-        throw new Error(`Direct upload failed: ${response.status} ${response.statusText}`)
+        if (response.ok) {
+          console.log('Direct upload successful!')
+          if (onProgress) onProgress(100)
+          return
+        } else {
+          const errorText = await response.text()
+          console.error(`Direct upload failed: ${errorText}`)
+          throw new Error(`Direct upload failed: ${response.status} ${response.statusText}`)
+        }
+        
+      } catch (directError) {
+        console.error('Both proxy and direct upload failed:', directError)
+        throw new Error(`Upload failed: Proxy upload failed (${proxyError.message}), direct upload also failed (${directError.message})`)
       }
-      
-    } catch (directError) {
-      console.error('Direct upload failed:', directError)
-      
-      // If direct upload fails and file is small enough, try proxy
-      if (file.size <= 3 * 1024 * 1024) { // 3MB limit for proxy
-        console.log('Direct upload failed, trying proxy for small file...')
-        return this.uploadViaProxy(uploadUrl, file, onProgress)
-      }
-      
-      // For large files, provide clear guidance
-      throw new Error(`Upload failed: ${directError.message}. Large files (${fileSizeMB.toFixed(2)}MB) must use direct upload to Azure. This may be blocked by CORS in development - try using the production environment or a CORS-disabled browser.`)
     }
   }
 

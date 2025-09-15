@@ -81,9 +81,7 @@ module.exports = async function handler(req, res) {
 
 module.exports.config = {
   api: {
-    bodyParser: {
-      sizeLimit: '4mb', // Keep limit for small file proxy uploads
-    },
+    bodyParser: false, // Disable body parsing to handle large files
   },
   maxDuration: 300
 }
