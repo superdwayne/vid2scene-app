@@ -44,9 +44,12 @@ module.exports = async function handler(req, res) {
 
     // Add body for PUT requests (file uploads)
     if (method === 'PUT') {
-      // With bodyParser disabled, always stream the request directly
-      fetchOptions.body = req;
-      console.log('Streaming request body directly to Azure');
+      if (req.body) {
+        fetchOptions.body = req.body;
+      } else if (req) {
+        // Handle streaming body if bodyParser is disabled
+        fetchOptions.body = req;
+      }
     }
 
     console.log(`Sending request to Azure with headers:`, forwardHeaders);
@@ -80,7 +83,9 @@ module.exports = async function handler(req, res) {
 
 module.exports.config = {
   api: {
-    bodyParser: false, // Disable body parsing to handle streaming
+    bodyParser: {
+      sizeLimit: '4mb', // Match Vercel's ~4.5MB limit, use 4MB to be safe
+    },
   },
   maxDuration: 300
 }

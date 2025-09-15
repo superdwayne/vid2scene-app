@@ -49,14 +49,17 @@ class Vid2SceneAPI {
   async uploadFile(uploadUrl, file, onProgress) {
     console.log(`Uploading file: ${file.name} (${file.size} bytes) to ${uploadUrl}`)
     
-    // Always try proxy first for Azure Blob Storage to handle CORS properly
-    if (uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
+    const fileSizeMB = file.size / 1024 / 1024
+    const PROXY_SIZE_LIMIT_MB = 4 // Vercel serverless function limit is 4.5MB, use 4MB to be safe
+    
+    // For small files (≤4MB), use proxy to handle CORS
+    if (fileSizeMB <= PROXY_SIZE_LIMIT_MB && uploadUrl.includes('vid2scenestorage.blob.core.windows.net')) {
       try {
         // Extract the path from the Azure URL
         const url = new URL(uploadUrl)
         const proxyPath = `/blob-upload${url.pathname}${url.search}`
         
-        console.log(`Using proxy path: ${proxyPath}`)
+        console.log(`Small file (${fileSizeMB.toFixed(2)}MB) - using proxy: ${proxyPath}`)
         
         // Report initial progress
         if (onProgress) onProgress(10)
@@ -76,35 +79,27 @@ class Vid2SceneAPI {
         if (!response.ok) {
           const errorText = await response.text()
           console.error(`Proxy upload failed: ${errorText}`)
-          
-          // Check if it's a size limit error and provide helpful message
-          if (response.status === 413 || errorText.includes('too large') || errorText.includes('Request Entity Too Large')) {
-            throw new Error(`File too large for proxy upload (${(file.size / 1024 / 1024).toFixed(2)}MB). This is a limitation of the current proxy setup.`)
-          }
-          
           throw new Error(`Failed to upload file via proxy: ${response.status} ${response.statusText}`)
         }
         
-        console.log('File uploaded successfully via proxy')
+        console.log('Small file uploaded successfully via proxy')
         if (onProgress) onProgress(100)
         return
         
       } catch (proxyError) {
-        console.error('Proxy upload failed:', proxyError)
-        
-        // If proxy fails due to size limits, provide clear guidance
-        if (proxyError.message.includes('too large') || proxyError.message.includes('413')) {
-          throw new Error(`Upload failed: File is too large (${(file.size / 1024 / 1024).toFixed(2)}MB) for the current proxy setup. Please try with a smaller file or contact support for large file upload options.`)
-        }
-        
-        // For other proxy errors, attempt direct upload as fallback
-        console.warn('Attempting direct upload as fallback...')
+        console.error('Proxy upload failed for small file:', proxyError)
+        // Fall through to direct upload attempt
       }
     }
 
-    // Fallback to direct upload (will likely fail due to CORS in browser, but worth trying)
-    console.log('Attempting direct upload to Azure...')
+    // For large files (>4MB) or when proxy fails, attempt direct upload
+    // This follows the Vid2Scene API design for direct Azure uploads
+    console.log(`Large file (${fileSizeMB.toFixed(2)}MB) - attempting direct upload to Azure...`)
+    
     try {
+      // Report initial progress
+      if (onProgress) onProgress(10)
+      
       const response = await fetch(uploadUrl, {
         method: 'PUT',
         headers: {
@@ -123,15 +118,16 @@ class Vid2SceneAPI {
         throw new Error(`Failed to upload file directly: ${response.status} ${response.statusText}`)
       }
       
-      console.log('File uploaded successfully via direct upload')
+      console.log('Large file uploaded successfully via direct upload')
       if (onProgress) onProgress(100)
       
     } catch (directError) {
-      console.error('Direct upload also failed:', directError)
+      console.error('Direct upload failed:', directError)
       
-      // Provide helpful error message about CORS and file size limitations
-      if (directError.message.includes('Failed to fetch') || directError.message.includes('CORS')) {
-        throw new Error(`Upload failed due to browser CORS restrictions. The proxy couldn't handle this file size (${(file.size / 1024 / 1024).toFixed(2)}MB). Please try with a smaller file.`)
+      // Provide helpful error message based on the error type
+      if (directError.message.includes('Failed to fetch')) {
+        // This is likely a CORS error
+        throw new Error(`Upload failed: Large files (${fileSizeMB.toFixed(2)}MB) require direct upload to Azure, but browser CORS policies blocked the request. This usually works in production environments. Try: 1) Use a smaller file (≤4MB), 2) Test on the live deployment, or 3) Configure browser to allow CORS for testing.`)
       }
       
       throw new Error(`Upload failed: ${directError.message}`)
