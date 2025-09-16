@@ -428,66 +428,13 @@ const SplatViewer = ({ jobId, apiKey, onClose }) => {
 
         } catch (apiError) {
           console.error('Failed to load from Vid2Scene API:', apiError)
-          setLoadingStatus('API loading failed, trying local test file...')
+          setLoadingStatus(`❌ Failed to load PLY data from Vid2Scene API: ${apiError.message}`)
+          setError(`Failed to load your Gaussian splat data: ${apiError.message}. Please check that your job is completed and try refreshing.`)
           
-          try {
-            // Fallback to local test.ply file
-            console.log('Loading local test.ply file...')
-            setLoadingStatus('Loading test.ply from your project...')
-            
-            await viewer.addSplatScene('/test.ply', {
-              showLoadingUI: false,
-              progressiveLoad: false,
-              splatAlphaRemovalThreshold: 1
-            })
-
-            console.log('Successfully loaded test.ply!')
-            setIsTestMode(true)
-            setLoadingStatus('Test PLY file loaded successfully!')
-            
-            // Get splat count
-            const scene = viewer.getSplatScene()
-            if (scene && scene.getSplatCount) {
-              const count = scene.getSplatCount()
-              setSplatCount(count)
-              console.log(`Loaded ${count} Gaussian splats from test.ply`)
-            }
-
-          } catch (localError) {
-            console.error('Failed to load local test.ply:', localError)
-            setLoadingStatus('Local PLY failed, trying demo files...')
-            
-            // Final fallback to demo URLs
-            const demoUrls = [
-              'https://huggingface.co/datasets/dylanebert/3dgs/resolve/main/bonsai/point_cloud.ply'
-            ]
-            
-            let demoLoaded = false
-            for (const url of demoUrls) {
-              try {
-                console.log(`Trying demo URL: ${url}`)
-                setLoadingStatus(`Trying demo: ${url.split('/').pop()}...`)
-                
-                await viewer.addSplatScene(url, {
-                  showLoadingUI: false,
-                  progressiveLoad: false
-                })
-                
-                demoLoaded = true
-                setIsTestMode(true)
-                setSplatCount(50000) // Approximate
-                break
-                
-              } catch (urlError) {
-                console.warn(`Demo URL failed: ${url}`, urlError)
-                continue
-              }
-            }
-            
-            if (!demoLoaded) {
-              throw new Error('All loading methods failed')
-            }
-          }
+          // Don't fallback to test.ply automatically - let user know what's wrong
+          setIsTestMode(false)
+          setIsLoading(false)
+          return
         }
 
         // setLoadingStatus('Starting 3D rendering...')

@@ -1,4 +1,5 @@
-import React, { useState, useRef, useCallback } from 'react'
+import React, { useState, useRef, useCallback, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { Camera, Square, Play, Pause, RotateCcw, Download } from 'lucide-react'
 
 const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
@@ -9,6 +10,7 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
   const [isPreview, setIsPreview] = useState(false)
   const [hasPermission, setHasPermission] = useState(null)
   const [isStartingRecording, setIsStartingRecording] = useState(false)
+  const [portalContainer, setPortalContainer] = useState(null)
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -202,9 +204,34 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
     onRecordingCancel()
   }
 
+  // Create portal container on mount
+  useEffect(() => {
+    const container = document.createElement('div')
+    container.id = 'video-recorder-portal'
+    container.style.cssText = `
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: 10000;
+      pointer-events: none;
+    `
+    document.body.appendChild(container)
+    setPortalContainer(container)
+    
+    return () => {
+      if (document.body.contains(container)) {
+        document.body.removeChild(container)
+      }
+    }
+  }, [])
+
   // Initialize camera on mount
-  React.useEffect(() => {
-    initializeCamera()
+  useEffect(() => {
+    if (portalContainer) {
+      initializeCamera()
+    }
     
     return () => {
       if (streamRef.current) {
@@ -212,11 +239,16 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
       }
       stopTimer()
     }
-  }, [])
+  }, [portalContainer])
 
-  if (hasPermission === false) {
-    return (
-      <div className="recorder-container">
+  // Don't render anything until portal container is ready
+  if (!portalContainer) {
+    return null
+  }
+
+  const recorderContent = (
+    <div className="recorder-container">
+      {hasPermission === false ? (
         <div className="recorder-error">
           <Camera className="error-icon" />
           <h3>Camera Access Required</h3>
@@ -228,19 +260,15 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
             Cancel
           </button>
         </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className="recorder-container">
-      <div className="recorder-header">
-        <h2>
-          <Camera className="icon" />
-          Record Video for Gaussian Splatting
-        </h2>
-        <button className="close-btn" onClick={closeRecorder}>×</button>
-      </div>
+      ) : (
+        <>
+          <div className="recorder-header">
+            <h2>
+              <Camera className="icon" />
+              Record Video for Gaussian Splatting
+            </h2>
+            <button className="close-btn" onClick={closeRecorder}>×</button>
+          </div>
 
       <div className="recorder-content">
         <div className="video-container">
@@ -345,9 +373,13 @@ const VideoRecorder = ({ onRecordingComplete, onRecordingCancel }) => {
             </div>
           </div>
         )}
-      </div>
+        </div>
+        </>
+      )}
     </div>
   )
+
+  return createPortal(recorderContent, portalContainer)
 }
 
 export default VideoRecorder

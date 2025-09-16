@@ -90,36 +90,32 @@ const UploadSection = ({
       console.log('Setting API key...')
       vid2sceneAPI.setApiKey(apiKey)
 
-      // Step 1: Generate upload URL
-      const fileExtension = selectedFile.name.split('.').pop()
-      console.log(`File extension: ${fileExtension}`)
-      addLog(`Generating upload URL for .${fileExtension} file...`)
-      
-      console.log('Calling generateUploadUrl...')
-      const uploadData = await vid2sceneAPI.generateUploadUrl(fileExtension)
-      console.log('Upload data received:', uploadData)
-      
-      // Step 2: Upload file with progress tracking
-      addLog('Uploading file to cloud storage...')
-      console.log('Starting file upload to:', uploadData.url)
+      // Upload file using server-side function (bypasses CORS completely)
+      addLog('Starting server-side upload process...')
+      console.log('Using server-side upload to avoid CORS issues')
       
       const progressCallback = (progress) => {
         setUploadProgress(progress)
-        if (progress < 100) {
+        if (progress < 30) {
+          addLog(`Compressing video: ${Math.round(progress / 0.3)}%`)
+        } else if (progress < 100) {
           addLog(`Upload progress: ${progress}%`)
         }
       }
       
-      await vid2sceneAPI.uploadFile(uploadData.url, selectedFile, progressCallback)
-      console.log('File upload completed')
+      const result = await vid2sceneAPI.uploadFile(null, selectedFile, progressCallback)
+      console.log('Server-side upload completed:', result)
+      
       addLog('File uploaded successfully')
-      setUploadProgress(100)
-
-      // Step 3: Create processing job
+      setUploadProgress(80)
+      
+      // Step 2: Create processing job
       addLog('Creating processing job...')
-      console.log('Creating job with blob_name:', uploadData.blob_name)
-      const jobData = await vid2sceneAPI.createJob(uploadData.blob_name, selectedFile.name)
+      console.log('Creating job with blob_name:', result.uploadData.blob_name)
+      const jobData = await vid2sceneAPI.createJob(result.uploadData.blob_name, selectedFile.name)
       console.log('Job created:', jobData)
+      
+      setUploadProgress(100)
       
       setCurrentJob(jobData)
       setJobStatus(jobData)

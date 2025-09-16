@@ -8,23 +8,24 @@ const SplatBrowser = ({ apiKey, onSelectJob, addLog }) => {
   const [error, setError] = useState('')
   const [lastFetch, setLastFetch] = useState(null)
 
-  useEffect(() => {
-    if (apiKey) {
-      fetchJobs()
-    }
-  }, [apiKey])
+  // Initial fetch disabled - only fetch when user clicks refresh
+  // useEffect(() => {
+  //   if (apiKey) {
+  //     fetchJobs()
+  //   }
+  // }, [apiKey])
 
-  // Auto-refresh every 30 seconds when there's an API key
-  useEffect(() => {
-    if (!apiKey) return
+  // Auto-refresh disabled - jobs will only refresh manually
+  // useEffect(() => {
+  //   if (!apiKey) return
 
-    const interval = setInterval(() => {
-      console.log('Auto-refreshing jobs...')
-      fetchJobs()
-    }, 30000) // 30 seconds
+  //   const interval = setInterval(() => {
+  //     console.log('Auto-refreshing jobs...')
+  //     fetchJobs()
+  //   }, 30000) // 30 seconds
 
-    return () => clearInterval(interval)
-  }, [apiKey])
+  //   return () => clearInterval(interval)
+  // }, [apiKey])
 
   const fetchJobs = async () => {
     if (!apiKey) return
@@ -58,37 +59,16 @@ const SplatBrowser = ({ apiKey, onSelectJob, addLog }) => {
         })
       })
       
-      // According to the API docs, the list endpoint only returns job_id and title
-      // We need to check individual job status to determine if it's finished
-      // For now, let's show all jobs and check their status individually
-      const jobsToShow = []
-      
-      for (const job of allJobs) {
-        try {
-          const jobId = job.job_id || job.id
-          console.log(`Checking detailed status for job: ${jobId}`)
-          
-          // Get detailed job info to check status
-          const jobDetails = await vid2sceneAPI.getJobStatus(jobId)
-          console.log(`Job ${jobId} details:`, jobDetails)
-          
-          if (jobDetails && jobDetails.status === 'Finished') {
-            jobsToShow.push({
-              ...job,
-              ...jobDetails,
-              id: jobId
-            })
-            console.log(`Job ${jobId} is finished, adding to display`)
-          } else {
-            console.log(`Job ${jobId} status: ${jobDetails?.status || 'unknown'}, not showing`)
-          }
-        } catch (err) {
-          console.error(`Failed to get status for job ${job.job_id || job.id}:`, err)
-        }
-      }
+      // Show all jobs without checking individual status to reduce API calls
+      // Users can manually check status if needed
+      const jobsToShow = allJobs.map(job => ({
+        ...job,
+        id: job.job_id || job.id,
+        status: 'Unknown' // Will be checked manually when needed
+      }))
 
       console.log('All jobs:', allJobs)
-      console.log('Jobs to show:', jobsToShow)
+      console.log('Jobs to show (without status check):', jobsToShow)
 
       setJobs(jobsToShow)
       setLastFetch(new Date())

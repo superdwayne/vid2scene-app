@@ -582,7 +582,25 @@
   }
 }
 
-/* Video Recorder Styles */
+/* Video Recorder Portal and Container Styles */
+#video-recorder-portal {
+  /* Portal container - ensures complete isolation from React app */
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  z-index: 999999 !important; /* Highest possible z-index */
+  pointer-events: none !important;
+  /* Create completely isolated stacking context */
+  isolation: isolate !important;
+}
+
+#video-recorder-portal * {
+  /* Re-enable pointer events for portal contents */
+  pointer-events: auto !important;
+}
+
 .recorder-container {
   position: fixed;
   top: 0;
@@ -590,9 +608,16 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.9);
-  z-index: 1000;
+  z-index: 1; /* Relative to portal, not global */
   display: flex;
   flex-direction: column;
+  /* Create new stacking context to prevent overlay issues */
+  isolation: isolate;
+  /* Ensure hardware acceleration */
+  transform: translateZ(0);
+  backface-visibility: hidden;
+  /* Ensure it captures all pointer events */
+  pointer-events: auto;
 }
 
 .recorder-header {
@@ -677,6 +702,12 @@
   flex-direction: column;
   justify-content: flex-start;
   width: 100%;
+  /* Ensure proper stacking and positioning */
+  position: relative;
+  z-index: 10;
+  isolation: isolate;
+  /* Prevent any underlying elements from interfering */
+  pointer-events: auto;
 }
 
 .record-btn {
@@ -693,6 +724,14 @@
   align-items: center;
   gap: 15px;
   margin: 0 auto 30px;
+  /* Ensure button stays on top and accessible */
+  position: relative;
+  z-index: 20;
+  isolation: isolate;
+  pointer-events: auto;
+  /* Prevent any visual glitches */
+  transform: translateZ(0);
+  backface-visibility: hidden;
 }
 
 .record-btn:hover {
@@ -712,6 +751,14 @@
   gap: 20px;
   justify-content: center;
   margin-bottom: 30px;
+  /* Ensure proper stacking context */
+  position: relative;
+  z-index: 15;
+  isolation: isolate;
+  pointer-events: auto;
+  /* Prevent any layout shifts */
+  min-height: 60px;
+  width: 100%;
 }
 
 .pause-btn {
@@ -1008,25 +1055,39 @@
   }
 
   .recording-actions {
-    flex-direction: column;
+    flex-direction: row;
     align-items: center;
+    justify-content: space-around;
     width: 100%;
-    max-width: 400px;
-    margin: 0 auto;
+    gap: 15px;
+    /* Mobile-specific stacking protection */
+    position: relative;
+    z-index: 25;
+    isolation: isolate;
+    pointer-events: auto;
+    transform: translateZ(0);
   }
 
   .recording-actions .btn {
-    width: 100%;
-    margin-bottom: 15px;
+    flex: 1;
+    margin-bottom: 0;
     min-height: 50px;
-    font-size: 1rem;
+    font-size: 0.9rem;
+    padding: 12px 16px;
+    /* Ensure each button maintains stacking */
+    position: relative;
+    z-index: 26;
+    isolation: isolate;
+    pointer-events: auto;
+    transform: translateZ(0);
+    backface-visibility: hidden;
   }
 
   .recording-status {
     width: 100%;
     text-align: center;
-    margin-bottom: 20px;
-    padding: 15px;
+    margin-bottom: 15px;
+    padding: 10px 15px;
     background: rgba(255, 255, 255, 0.1);
     border-radius: 10px;
     backdrop-filter: blur(10px);
@@ -1049,18 +1110,59 @@
 
   .recorder-content {
     padding: 10px;
+    position: relative;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .video-container {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 0;
+  }
+
+  .recorder-video {
+    max-height: calc(100vh - 200px);
+    object-fit: cover;
   }
 
   .recording-controls {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    right: 20px;
     padding: 20px;
-    width: 100%;
+    width: auto;
+    background: rgba(0, 0, 0, 0.7);
+    border-radius: 20px;
+    backdrop-filter: blur(10px);
   }
 
   .record-btn {
     width: 100%;
     min-height: 60px;
     font-size: 1.1rem;
-    margin-bottom: 20px;
+    margin-bottom: 0;
+    border-radius: 30px;
+    /* Mobile-specific stacking protection */
+    position: relative;
+    z-index: 30;
+    isolation: isolate;
+    pointer-events: auto;
+    transform: translateZ(0);
+    backface-visibility: hidden;
+    /* Camera-style button */
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .recording-tips {
+    display: none; /* Hide tips on mobile to save space */
   }
 
   .splat-viewer-container {

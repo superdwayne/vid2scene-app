@@ -31,12 +31,12 @@ const ProgressSection = ({
       if (status.status === 'Finished') {
         addLog('🎉 Processing completed successfully!')
         setSuccess('Gaussian splatting processing completed! You can now view and download the results.')
-        clearInterval(statusCheckInterval.current)
         getPreviewUrl(jobId)
       } else if (status.status === 'Failed') {
         addLog('❌ Processing failed')
         setError('Processing failed. Please try again with a different video.')
-        clearInterval(statusCheckInterval.current)
+      } else {
+        addLog('💡 Job still in progress. Click "Refresh" to check status again.')
       }
     } catch (err) {
       addLog(`Error checking status: ${err.message}`)
@@ -76,13 +76,8 @@ const ProgressSection = ({
 
   useEffect(() => {
     if (currentJob && apiKey) {
-      // Start monitoring immediately
+      // Check status once only - no auto-refresh
       checkJobStatus(currentJob.job_id)
-      
-      // Then check every 30 seconds
-      statusCheckInterval.current = setInterval(() => {
-        checkJobStatus(currentJob.job_id)
-      }, 30000)
     }
 
     return () => {
