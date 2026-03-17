@@ -32,9 +32,44 @@ const ProgressSection = ({
         addLog('🎉 Processing completed successfully!')
         setSuccess('Gaussian splatting processing completed! You can now view and download the results.')
         getPreviewUrl(jobId)
+        
+        // Send completion notification
+        try {
+          const jobData = {
+            jobId: jobId,
+            fileName: currentJob?.filename || 'Unknown',
+            fileSize: currentJob?.file_size || 0,
+            uploadTime: currentJob?.created_at || new Date().toISOString(),
+            splatUrl: `${window.location.origin}?job=${jobId}`,
+            processingTime: status.processing_time || null
+          };
+          
+          await vid2sceneAPI.sendCompletionNotification(jobData, 'completion');
+          addLog('📧 Completion notification sent!')
+        } catch (notificationError) {
+          console.error('Failed to send completion notification:', notificationError);
+          addLog('⚠️ Failed to send completion notification')
+        }
       } else if (status.status === 'Failed') {
         addLog('❌ Processing failed')
         setError('Processing failed. Please try again with a different video.')
+        
+        // Send failure notification
+        try {
+          const jobData = {
+            jobId: jobId,
+            fileName: currentJob?.filename || 'Unknown',
+            fileSize: currentJob?.file_size || 0,
+            uploadTime: currentJob?.created_at || new Date().toISOString(),
+            processingTime: status.processing_time || null
+          };
+          
+          await vid2sceneAPI.sendCompletionNotification(jobData, 'completion', status.error_message || 'Processing failed');
+          addLog('📧 Failure notification sent!')
+        } catch (notificationError) {
+          console.error('Failed to send failure notification:', notificationError);
+          addLog('⚠️ Failed to send failure notification')
+        }
       } else {
         addLog('💡 Job still in progress. Click "Refresh" to check status again.')
       }

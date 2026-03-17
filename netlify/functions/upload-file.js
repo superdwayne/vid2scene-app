@@ -23,6 +23,22 @@ exports.handler = async (event, context) => {
 
   try {
     console.log('Function called, parsing body...');
+    console.log(`Request body size: ${event.body ? event.body.length : 0} characters`);
+    
+    // Check if request body is too large (Netlify 6MB limit)
+    if (event.body && event.body.length > 6 * 1024 * 1024) {
+      console.error('Request body too large for Netlify function');
+      return {
+        statusCode: 413,
+        headers,
+        body: JSON.stringify({ 
+          error: 'File too large', 
+          message: 'File exceeds Netlify function size limit (6MB). Please compress your video.',
+          size: `${(event.body.length / 1024 / 1024).toFixed(2)}MB`
+        })
+      };
+    }
+    
     const requestBody = JSON.parse(event.body);
     const { apiKey, fileData, fileExtension, fileName } = requestBody;
 

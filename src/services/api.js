@@ -24,28 +24,46 @@ class Vid2SceneAPI {
   async generateUploadUrl(fileExtension) {
     // Ensure extension is lowercase
     const normalizedExtension = fileExtension.toLowerCase()
-    console.log(`Generating upload URL for extension: ${normalizedExtension} (original: ${fileExtension})`)
+    console.log(`=== MOBILE API DEBUG: Generating upload URL ===`)
+    console.log(`Extension: ${normalizedExtension} (original: ${fileExtension})`)
+    console.log(`API Base: ${API_BASE}`)
+    console.log(`User Agent: ${navigator.userAgent}`)
+    console.log(`Network Status: ${navigator.onLine ? 'Online' : 'Offline'}`)
     
-    const response = await fetch(`${API_BASE}/generate-upload-url/`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Api-Key ${this.apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ file_extension: normalizedExtension })
-    })
+    const url = `${API_BASE}/generate-upload-url/`
+    console.log(`Full URL: ${url}`)
+    
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Api-Key ${this.apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ file_extension: normalizedExtension })
+      })
 
-    console.log(`Generate upload URL response: ${response.status} ${response.statusText}`)
+      console.log(`Generate upload URL response: ${response.status} ${response.statusText}`)
+      console.log(`Response headers:`, Object.fromEntries(response.headers.entries()))
 
-    if (!response.ok) {
-      const errorText = await response.text()
-      console.error(`Generate upload URL failed: ${errorText}`)
-      throw new Error(`Failed to generate upload URL: ${response.status} ${response.statusText} - ${errorText}`)
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error(`Generate upload URL failed: ${errorText}`)
+        throw new Error(`Failed to generate upload URL: ${response.status} ${response.statusText} - ${errorText}`)
+      }
+
+      const data = await response.json()
+      console.log('Upload URL data:', data)
+      return data
+    } catch (error) {
+      console.error('=== MOBILE API DEBUG: generateUploadUrl failed ===', error)
+      console.error('Error details:', {
+        message: error.message,
+        name: error.name,
+        stack: error.stack
+      })
+      throw error
     }
-
-    const data = await response.json()
-    console.log('Upload URL data:', data)
-    return data
   }
 
   async uploadFile(uploadUrl, file, onProgress) {
@@ -78,7 +96,50 @@ class Vid2SceneAPI {
 
     const finalFileSizeMB = fileToUpload.size / 1024 / 1024
     
-    // Use proxy for smaller files (original or compressed)
+    // Mobile-specific: Skip direct upload and use Netlify function
+    const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent)
+    
+    if (isMobile) {
+      console.log('Mobile detected - compressing video for Netlify function upload')
+      
+      // Mobile-specific compression for Netlify function size limits
+      let mobileFile = fileToUpload
+      const originalSizeMB = fileToUpload.size / 1024 / 1024
+      
+      if (originalSizeMB > 4) {
+        console.log(`Mobile file too large (${originalSizeMB.toFixed(2)}MB), compressing...`)
+        try {
+          const compressionProgress = (progress) => {
+            if (onProgress) onProgress(20 + (progress * 0.2)) // 20-40% for compression
+          }
+          
+          mobileFile = await this.compressVideo(fileToUpload, { 
+            maxSizeMB: 3.5, // Target 3.5MB to stay under 6MB Netlify limit when base64 encoded
+            quality: 0.5, // Lower quality for mobile
+            maxWidth: 1280,
+            maxHeight: 720,
+            onProgress: compressionProgress
+          })
+          
+          const compressedSizeMB = mobileFile.size / 1024 / 1024
+          console.log(`Mobile compression: ${originalSizeMB.toFixed(2)}MB → ${compressedSizeMB.toFixed(2)}MB`)
+        } catch (compressionError) {
+          console.error('Mobile compression failed:', compressionError)
+          // Continue with original file if compression fails
+        }
+      }
+      
+      try {
+        return await this.uploadViaNetlifyFunction(mobileFile, (progress) => {
+          if (onProgress) onProgress(40 + (progress * 0.6)) // 40-100% for upload
+        })
+      } catch (netlifyError) {
+        console.error('Mobile Netlify function upload failed:', netlifyError)
+        throw new Error(`Mobile upload failed: ${netlifyError.message}`)
+      }
+    }
+    
+    // Use proxy for smaller files (original or compressed) on desktop
     const shouldUseProxy = finalFileSizeMB < 5
 
     if (shouldUseProxy) {
@@ -421,28 +482,56 @@ class Vid2SceneAPI {
 
 
   async createJob(blobName, title) {
-    const response = await fetch(`${API_BASE}/submit-job/`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Api-Key ${this.apiKey}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        blob_name: blobName,
-        title: title,
-        public: false,
-        reconstruction_method: 'glomap',
-        training_max_num_gaussians: 300000,
-        training_num_steps: 10000
-      })
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`Failed to create job: ${response.status} ${response.statusText} - ${errorText}`)
+    console.log(`=== MOBILE API DEBUG: Creating job ===`)
+    console.log(`Blob Name: ${blobName}`)
+    console.log(`Title: ${title}`)
+    console.log(`API Base: ${API_BASE}`)
+    console.log(`User Agent: ${navigator.userAgent}`)
+    
+    const url = `${API_BASE}/submit-job/`
+    console.log(`Full URL: ${url}`)
+    
+    const requestBody = {
+      blob_name: blobName,
+      title: title,
+      public: false,
+      reconstruction_method: 'glomap',
+      training_max_num_gaussians: 300000,
+      training_num_steps: 10000
     }
+    console.log(`Request body:`, requestBody)
+    
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Api-Key ${this.apiKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestBody)
+      })
 
-    return response.json()
+      console.log(`Create job response: ${response.status} ${response.statusText}`)
+      console.log(`Response headers:`, Object.fromEntries(response.headers.entries()))
+
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error(`Create job failed: ${errorText}`)
+        throw new Error(`Failed to create job: ${response.status} ${response.statusText} - ${errorText}`)
+      }
+
+      const data = await response.json()
+      console.log('Job created successfully:', data)
+      return data
+    } catch (error) {
+      console.error('=== MOBILE API DEBUG: createJob failed ===', error)
+      console.error('Error details:', {
+        message: error.message,
+        name: error.name,
+        stack: error.stack
+      })
+      throw error
+    }
   }
 
   async checkJobStatus(jobId) {
@@ -575,6 +664,45 @@ class Vid2SceneAPI {
     }
 
     return response.json()
+  }
+
+  async sendCompletionNotification(jobData, type = 'completion', errorMessage = null) {
+    try {
+      console.log(`Sending ${type} notification for job ${jobData.jobId}`);
+      
+      const notificationData = {
+        jobId: jobData.jobId,
+        fileName: jobData.fileName,
+        fileSize: jobData.fileSize,
+        uploadTime: jobData.uploadTime,
+        userAgent: navigator.userAgent,
+        type: type,
+        splatUrl: jobData.splatUrl,
+        processingTime: jobData.processingTime,
+        errorMessage: errorMessage
+      };
+
+      const response = await fetch('/.netlify/functions/send-notification', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(notificationData)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`Notification API Error: ${errorText}`);
+        throw new Error(`Failed to send notification: ${response.status} ${response.statusText}`);
+      }
+
+      const result = await response.json();
+      console.log('Notification sent successfully:', result);
+      return result;
+    } catch (error) {
+      console.error('Failed to send completion notification:', error);
+      throw error;
+    }
   }
 
   // Enhanced method to get PLY data as blob for viewer loading with explicit proxy usage

@@ -1,10 +1,6 @@
 import React, { useState, useEffect } from 'react'
-import Header from './components/Header'
-import UploadSection from './components/UploadSection'
-import ProgressSection from './components/ProgressSection'
-import SplatBrowser from './components/SplatBrowser'
-import LogSection from './components/LogSection'
-import SplatViewer from './components/SplatViewer'
+import CameraPage from './components/CameraPage'
+import AdminPage from './components/AdminPage'
 import { vid2sceneAPI } from './services/api'
 import './styles/App.css'
 
@@ -28,6 +24,9 @@ function App() {
   // Splat viewer state
   const [selectedJobId, setSelectedJobId] = useState('')
   const [showSplatViewer, setShowSplatViewer] = useState(false)
+
+  // Page routing state
+  const [currentPage, setCurrentPage] = useState('camera') // 'camera' or 'admin'
 
   // Test mode for manual job ID entry
   const [testJobId, setTestJobId] = useState('')
@@ -60,80 +59,62 @@ function App() {
     }
   }
 
+  const goToAdmin = () => {
+    setCurrentPage('admin')
+    addLog('Navigated to admin panel')
+  }
+
+  const goToCamera = () => {
+    setCurrentPage('camera')
+    addLog('Navigated back to camera')
+  }
+
+  if (currentPage === 'admin') {
+    return (
+      <AdminPage
+        apiKey={apiKey}
+        setApiKey={setApiKey}
+        selectedFile={selectedFile}
+        setSelectedFile={setSelectedFile}
+        isUploading={isUploading}
+        setIsUploading={setIsUploading}
+        currentJob={currentJob}
+        setCurrentJob={setCurrentJob}
+        jobStatus={jobStatus}
+        setJobStatus={setJobStatus}
+        logs={logs}
+        addLog={addLog}
+        error={error}
+        setError={setError}
+        success={success}
+        setSuccess={setSuccess}
+        clearMessages={clearMessages}
+        selectedJobId={selectedJobId}
+        setSelectedJobId={setSelectedJobId}
+        showSplatViewer={showSplatViewer}
+        setShowSplatViewer={setShowSplatViewer}
+        testJobId={testJobId}
+        setTestJobId={setTestJobId}
+        onBackToCamera={goToCamera}
+      />
+    )
+  }
+
   return (
-    <div className="app">
-      <Header />
-      <div className="container">
-        <div className="main-content">
-          <UploadSection
-            apiKey={apiKey}
-            setApiKey={setApiKey}
-            selectedFile={selectedFile}
-            setSelectedFile={setSelectedFile}
-            isUploading={isUploading}
-            setIsUploading={setIsUploading}
-            setCurrentJob={setCurrentJob}
-            setJobStatus={setJobStatus}
-            addLog={addLog}
-            error={error}
-            setError={setError}
-            success={success}
-            setSuccess={setSuccess}
-            clearMessages={clearMessages}
-          />
-          <ProgressSection
-            currentJob={currentJob}
-            jobStatus={jobStatus}
-            setJobStatus={setJobStatus}
-            apiKey={apiKey}
-            addLog={addLog}
-            setError={setError}
-            setSuccess={setSuccess}
-          />
-        </div>
-
-        {/* Splat Browser - shows your completed jobs */}
-        <SplatBrowser
-          apiKey={apiKey}
-          onSelectJob={handleSelectJob}
-          addLog={addLog}
-        />
-
-        {/* Manual Job ID Entry Section */}
-        {apiKey && (
-          <div className="card test-viewer-section">
-            <h2>🔍 Manual Job Lookup</h2>
-            <p>Enter a specific job ID to view its 3D Gaussian splat:</p>
-            <div className="test-controls">
-              <input
-                type="text"
-                className="test-job-input"
-                placeholder="Enter Job ID (e.g., dbe28bf7-81ca-4195-afc9-ac34d8c936c8)"
-                value={testJobId}
-                onChange={(e) => setTestJobId(e.target.value)}
-              />
-              <button 
-                className="btn viewer-btn"
-                onClick={openTestViewer}
-                disabled={!testJobId || !apiKey}
-              >
-                View 3D Splat
-              </button>
-            </div>
-          </div>
-        )}
-
-        <LogSection logs={logs} />
-      </div>
-
-      {showSplatViewer && selectedJobId && apiKey && (
-        <SplatViewer 
-          jobId={selectedJobId}
-          apiKey={apiKey}
-          onClose={closeSplatViewer}
-        />
-      )}
-    </div>
+    <CameraPage
+      selectedFile={selectedFile}
+      setSelectedFile={setSelectedFile}
+      addLog={addLog}
+      onGoToAdmin={goToAdmin}
+      apiKey={apiKey}
+      isUploading={isUploading}
+      setIsUploading={setIsUploading}
+      setCurrentJob={setCurrentJob}
+      setJobStatus={setJobStatus}
+      setError={setError}
+      setSuccess={setSuccess}
+      clearMessages={clearMessages}
+    />
   )
 }
 
